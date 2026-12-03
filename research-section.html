@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Research Section — Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" rel="stylesheet" />
+<style>
+/* ================= App shell (from src/assets/css/style.css) ================= */
+body { font-family: "Poppins", sans-serif; background-color: #f0f4f9; color: #334155; }
+a { color: #1e3d73; text-decoration: none; }
+
+.header {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 997; height: 67px;
+  display: flex; align-items: center; gap: 16px; padding: 0 24px;
+  background: linear-gradient(90deg, #071326 0%, #0b1c3d 280px, #0e234a 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+.header .logo { display: flex; align-items: center; gap: 10px; color: #fff; font-size: 20px; font-weight: 600; width: 260px; }
+.header .logo-badge { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(to right, #3f51b5, #9a55ff); font-size: 14px; }
+.header .toggle-sidebar-btn { color: rgba(255,255,255,.75); font-size: 20px; background: none; border: 0; }
+.header .proto-pill { margin-left: auto; padding: 4px 12px; border-radius: 20px; background: rgba(250, 204, 21, 0.15); color: #fde68a; font-size: 12px; font-weight: 600; }
+
+.sidebar {
+  position: fixed; top: 67px; left: 0; bottom: 0; width: 300px; z-index: 996;
+  padding: 14px 10px 30px; overflow-y: auto; transition: all 0.3s;
+  background: linear-gradient(180deg, #0b1c3d 0%, #0f2851 45%, #163265 100%);
+  box-shadow: 4px 0 25px rgba(11, 28, 61, 0.35);
+}
+.sidebar-nav { padding: 0; margin: 0; list-style: none; }
+.sidebar-nav li { margin: 2px 0; list-style: none; }
+.sidebar-nav .nav-heading { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1.2px; color: rgba(148,163,184,.65); font-weight: 700; margin: 16px 0 6px 16px; }
+.sidebar-nav .navc { display: flex; align-items: center; width: 100%; padding: 11px 16px; border: 0; background: none; color: #fff; border-radius: 10px; font-size: 13.5px; font-weight: 500; text-align: left; }
+.sidebar-nav .navc:hover { background: rgba(255,255,255,.08); }
+.sidebar-nav .navc.sub { padding: 8px 12px; color: rgba(255,255,255,.85); font-size: 12.5px; }
+.sidebar-nav .navc .main-sidenav { flex: 1; padding-left: 12px; }
+.sidebar-nav .navc.sub .main-sidenav { padding-left: 8px; }
+.sidebar-nav .navc .fa-chevron-up { font-size: 11px; color: rgba(255,255,255,.5); transition: transform .2s ease; }
+.sidebar-nav li.collapsed > .nav-content { display: none; }
+.sidebar-nav li.collapsed > .navc .fa-chevron-up { transform: rotate(180deg); }
+.sidebar-nav .nav-content { padding: 4px 0 6px 10px; margin: 3px 0 6px 18px; list-style: none; border-left: 1.5px solid rgba(59,130,246,.25); }
+.sidebar-nav .nav-content a { display: flex; align-items: center; color: rgba(255,255,255,.65); padding: 8px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500; transition: all .2s ease; }
+.sidebar-nav .nav-content a:hover { color: #fff; background: rgba(255,255,255,.07); transform: translateX(3px); }
+.sidebar-nav .nav-content a.active { color: #93c5fd; background: rgba(59,130,246,.18); font-weight: 600; }
+.sidebar-nav .nav-content a.active .menu-icon { color: #60a5fa; }
+.menu-icon { width: 18px; text-align: center; }
+
+#main { margin-top: 67px; margin-left: 300px; padding: 24px 30px; min-height: calc(100vh - 67px); transition: all .3s; }
+@media (max-width: 1199px) {
+  .sidebar { left: -300px; }
+  #main { margin-left: 0; padding: 20px; }
+  body.toggle-sidebar .sidebar { left: 0; }
+}
+
+.page-header { margin: 0 0 1.5rem 0; }
+.page-title { color: #343a40; font-size: 1.125rem; margin-bottom: 0; font-weight: 500; }
+.page-title-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; box-shadow: 0 3px 8.3px 0.7px rgb(163 93 255 / 35%); }
+.bg-gradient-primary { background: linear-gradient(to right, #3f51b5, #9a55ff) !important; }
+
+/* ================= Research pages (src/pages/research/common/portfolio.css) ================= */
+.cp-page { --cp-navy: #012970; --cp-primary: #4154f1; --cp-primary-soft: #eef1ff; --cp-muted: #899bbd; --cp-border: #e3e8f4; }
+.cp-card { padding: 1.5rem; border-radius: 10px; background: #fff; box-shadow: 0 0 30px rgba(1, 41, 112, 0.08); }
+.cp-step-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 1.25rem; }
+.cp-step-num { display: grid; flex-shrink: 0; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--cp-primary-soft); color: var(--cp-primary); font-weight: 600; }
+.cp-step-head h2 { margin: 0; color: var(--cp-navy); font-size: 17px; font-weight: 600; }
+.cp-step-head p { margin: 2px 0 0; color: var(--cp-muted); font-size: 13px; }
+.cp-field-label { display: block; margin-bottom: 4px; color: var(--cp-navy); font-size: 12px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+.cp-search { width: 320px; max-width: 100%; }
+.cp-search .input-group-text { color: var(--cp-navy); }
+.cp-empty { padding: 26px; border: 1px dashed var(--cp-border); border-radius: 8px; color: var(--cp-muted); text-align: center; }
+.cp-amc { display: flex; align-items: center; gap: 10px; height: 100%; margin: 0; padding: 12px; border: 1px solid var(--cp-border); border-radius: 8px; background: #fff; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.cp-amc:hover { border-color: #b9c2fa; }
+.cp-amc.selected { border-color: var(--cp-primary); background: var(--cp-primary-soft); }
+.cp-amc-logo { display: grid; flex-shrink: 0; place-items: center; width: 34px; height: 34px; border-radius: 8px; color: #fff; font-size: 12px; font-weight: 600; }
+.cp-amc-name { min-width: 0; overflow: hidden; color: var(--cp-navy); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.cp-fetch-btn { display: inline-flex; align-items: center; padding: 8px 24px; border-color: var(--cp-primary); background: var(--cp-primary); }
+.cp-amc-logo.sm { width: 24px; height: 24px; border-radius: 6px; font-size: 10px; }
+.cp-tag { padding: 2px 8px; border-radius: 20px; background: var(--cp-primary-soft); color: var(--cp-primary); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.cp-min-w-0 { min-width: 0; }
+.cp-table-wrap { max-height: 620px; overflow: auto; border: 1px solid var(--cp-border); border-radius: 8px; }
+.cp-table { font-size: 14px; }
+.cp-table thead th { position: sticky; top: 0; z-index: 1; background: #f8faff; color: var(--cp-navy); font-size: 12px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+.cp-group-row td { background: #f8faff; }
+.cp-group-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: var(--cp-navy); text-align: left; }
+.cp-scheme-name { color: var(--cp-navy); font-weight: 600; }
+.cp-prio { font-weight: 600; }
+.cp-prio.set { border-color: var(--cp-primary); background-color: var(--cp-primary-soft); color: var(--cp-primary); }
+.cp-flash td { animation: cp-flash 1.6s ease; }
+@keyframes cp-flash { 0%, 60% { background: #fff3c4; } 100% { background: transparent; } }
+.cp-slots { position: sticky; top: 80px; padding: 1rem; border: 1px solid var(--cp-border); border-radius: 10px; }
+.cp-slots-title { margin: 0; color: var(--cp-navy); font-size: 16px; font-weight: 600; }
+.cp-slot { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 8px; padding: 10px 12px; border: 1px dashed var(--cp-border); border-radius: 8px; background: #fff; }
+.cp-slot.filled { border: 1px solid #b9c2fa; background: var(--cp-primary-soft); transition: border-color .15s ease; }
+.cp-slot.filled:hover { border-color: var(--cp-primary); }
+.cp-slot-num { display: grid; flex-shrink: 0; place-items: center; width: 34px; height: 28px; border-radius: 6px; background: #f6f9ff; color: var(--cp-muted); font-size: 12px; font-weight: 700; }
+.cp-slot.filled .cp-slot-num { background: var(--cp-primary); color: #fff; }
+.cp-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-pill { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border: 1px solid var(--cp-border); border-radius: 30px; background: #fff; color: var(--cp-navy); font-size: 15px; font-weight: 500; transition: border-color .15s ease, background .15s ease, color .15s ease; }
+.cp-pill:hover { border-color: #b9c2fa; }
+.cp-pill.active { border-color: var(--cp-primary); background: var(--cp-primary); color: #fff; box-shadow: 0 4px 14px rgba(65, 84, 241, 0.25); }
+
+/* ================= Saved lists (src/pages/research/common/portfolio-list.css) ================= */
+.cp-portfolio-title { margin: 0; color: var(--cp-navy); font-size: 15px; font-weight: 600; }
+.cp-status { padding: 2px 10px; border-radius: 20px; background: #f1f3f7; color: var(--cp-muted); font-size: 11px; font-weight: 700; }
+.cp-status.new { background: var(--cp-primary); color: #fff; }
+.cp-list { overflow: hidden; border: 1px solid var(--cp-border); border-radius: 12px; background: #fff; box-shadow: 0 0 30px rgba(1, 41, 112, 0.06); }
+.cp-row { border-top: 1px solid var(--cp-border); border-left: 3px solid transparent; transition: background .15s ease; }
+.cp-row:first-child { border-top: 0; }
+.cp-row.open { background: #fafbff; }
+.cp-row.new { border-left-color: var(--cp-primary); }
+.cp-row-head { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 18px; border: 0; background: none; text-align: left; }
+button.cp-row-head:hover { background: #f6f8ff; }
+.cp-row-edit { display: grid; flex-shrink: 0; place-items: center; width: 32px; height: 32px; margin-right: 12px; border: 1px solid var(--cp-border); border-radius: 8px; background: #fff; color: var(--cp-primary); transition: background .15s ease, border-color .15s ease; }
+.cp-row-edit:hover { border-color: var(--cp-primary); background: var(--cp-primary-soft); }
+.cp-row-chevron { flex-shrink: 0; color: var(--cp-muted); transition: transform .2s ease; font-size: 12px; }
+.cp-row.open .cp-row-chevron { transform: rotate(180deg); }
+.cp-avatars { align-items: center; flex-shrink: 0; }
+.cp-avatars > * { margin-left: -6px; box-shadow: 0 0 0 2px #fff; }
+.cp-avatars > :first-child { margin-left: 0; }
+.cp-avatar-more { display: grid; place-items: center; height: 24px; padding: 0 6px; border-radius: 6px; background: var(--cp-primary-soft); color: var(--cp-primary); font-size: 10px; font-weight: 700; }
+.cp-row-body { padding: 4px 18px 16px 18px; }
+.cp-rank { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cp-rank-item { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--cp-border); border-radius: 8px; background: #fff; }
+.cp-rank-num { flex-shrink: 0; min-width: 28px; color: var(--cp-primary); font-size: 12px; font-weight: 700; }
+.cp-xs { font-size: 11px; }
+@media (min-width: 768px) { .cp-one-line { white-space: nowrap; } }
+.cp-subhead { margin-bottom: 6px; color: var(--cp-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.cp-chip { padding: 3px 10px; border: 1px dashed var(--cp-border); border-radius: 20px; color: var(--cp-navy); font-size: 12px; }
+.cp-move-btn { flex-shrink: 0; padding: 2px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.cp-modal { position: fixed; inset: 0; z-index: 1900; display: grid; place-items: center; padding: 16px; background: rgba(1, 41, 112, 0.35); }
+.cp-modal-box { width: 100%; max-width: 400px; padding: 1rem; border-radius: 10px; background: #fff; box-shadow: 0 10px 40px rgba(1, 41, 112, 0.2); }
+.cp-modal-wide { max-width: 640px; }
+.cp-pane-backdrop { position: fixed; inset: 0; z-index: 1800; background: rgba(1, 41, 112, 0.25); }
+.cp-pane { position: fixed; top: 0; right: 0; bottom: 0; z-index: 1810; display: flex; flex-direction: column; width: min(520px, 100%); background: #fff; box-shadow: -10px 0 40px rgba(1, 41, 112, 0.15); }
+.cp-pane-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--cp-border); }
+.cp-pane-body { flex: 1; overflow: auto; padding: 16px 18px; }
+.cp-rank-item.target { border-color: var(--cp-primary); background: var(--cp-primary-soft); }
+.cp-amc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; max-height: 60vh; overflow: auto; }
+.cp-amc-tile { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--cp-border); border-radius: 8px; }
+.cp-modal-box h6 { color: var(--cp-navy); font-weight: 600; }
+
+/* ================= Prototype only ================= */
+.proto-banner { display: flex; align-items: center; gap: 10px; margin-bottom: 1.25rem; padding: 10px 16px; border: 1px solid #fde68a; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 13px; }
+.proto-loader { position: fixed; inset: 0; z-index: 2000; display: none; place-items: center; background: rgba(240, 244, 249, 0.55); }
+.proto-loader.show { display: grid; }
+.proto-toast { position: fixed; top: 16px; left: 50%; z-index: 2100; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 8px; background: #fff; color: #363636; font-size: 14px; box-shadow: 0 3px 10px rgba(0,0,0,.1), 0 3px 3px rgba(0,0,0,.05); transform: translate(-50%, -80px); transition: transform .3s ease; }
+.proto-toast.show { transform: translate(-50%, 0); }
+.proto-toast .fa-check-circle { color: #22c55e; }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <button type="button" class="toggle-sidebar-btn d-xl-none" onclick="document.body.classList.toggle('toggle-sidebar')"><i class="fas fa-bars"></i></button>
+  <div class="logo"><span class="logo-badge">W</span>WMS</div>
+  <span class="proto-pill"><i class="fas fa-flask me-1"></i> Prototype · mock data</span>
+</header>
+
+<aside class="sidebar">
+  <ul class="sidebar-nav">
+    <li class="nav-heading">Pages</li>
+    <li>
+      <button type="button" class="navc" onclick="this.parentElement.classList.toggle('collapsed')">
+        <span class="menu-icon"><i class="fas fa-search-dollar"></i></span><span class="main-sidenav">Research</span><i class="fas fa-chevron-up"></i>
+      </button>
+      <ul class="nav-content">
+        <li>
+          <button type="button" class="navc sub" onclick="this.parentElement.classList.toggle('collapsed')">
+            <span class="menu-icon"><i class="fas fa-layer-group"></i></span><span class="main-sidenav">Scheme Classification</span><i class="fas fa-chevron-up"></i>
+          </button>
+          <ul class="nav-content" id="research-nav"></ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</aside>
+
+<main id="main" class="cp-page">
+  <div class="proto-banner">
+    <i class="fas fa-info-circle"></i>
+    <span><strong>Prototype for review.</strong> All AMCs, schemes and saved portfolios are mock data. Saves are kept only until you refresh the page.</span>
+  </div>
+  <div class="content-wrapper" id="content"></div>
+</main>
+
+<div class="proto-loader" id="loader"><div class="spinner-border text-primary" role="status"></div></div>
+<div class="proto-toast" id="toast"><i class="fas fa-check-circle"></i><span></span></div>
+
+<script>
+/* =====================================================================
+   Mock data. Replaces the /research/lookups APIs and the saved lists.
+   ===================================================================== */
+const AMCS = [
+  "SBI MF", "HDFC MF", "ICICI Prudential MF", "Nippon India MF", "Kotak Mahindra MF",
+  "Aditya Birla SL MF", "Axis MF", "UTI MF", "Mirae Asset MF", "DSP MF",
+  "Tata MF", "Franklin Templeton MF", "Motilal Oswal MF", "Parag Parikh MF", "Quant MF",
+  "Bandhan MF", "Canara Robeco MF", "Edelweiss MF", "Invesco India MF", "PGIM India MF", "Sundaram MF", "WhiteOak Capital MF",
+].map((amc_name, i) => ({ amc_code: 400060 + i, amc_name }));
+
+const ASSET_TYPES = ["Equity", "Debt", "Hybrid", "Commodity"];
+const ASSET_TYPE_ICONS = { Equity: "fa-chart-line", Debt: "fa-landmark", Hybrid: "fa-chart-pie", Commodity: "fa-coins" };
+
+const cat = (classcode, category, sub_category = category) => ({ _id: "c" + classcode, classcode, category, sub_category });
+const CATEGORIES = {
+  Equity: [
+    cat(1, "Large Cap Fund"), cat(2, "Mid Cap Fund"), cat(3, "Small Cap Fund"), cat(4, "Flexi Cap Fund"),
+    cat(5, "ELSS"), cat(6, "Contra"), cat(32, "Sector Funds", "Auto"), cat(33, "Sector Funds", "Banking"),
+    cat(34, "Sector Funds", "Technology"),
+  ],
+  Debt: [cat(10, "Liquid Fund"), cat(11, "Corporate Bond Fund"), cat(12, "Short Duration Fund"), cat(13, "Gilt Fund")],
+  Hybrid: [cat(20, "Aggressive Hybrid Fund"), cat(21, "Balanced Advantage Fund"), cat(22, "Multi Asset Allocation")],
+  Commodity: [cat(40, "Gold Fund"), cat(41, "Silver Fund")],
+};
+const ALL_CATEGORIES = Object.values(CATEGORIES).flat();
+const PLANS = ["Direct Plan - Growth", "Regular Plan - Growth", "Direct Plan - IDCW"];
+
+// 0–3 schemes per AMC and category, always the same for the same pair. About a quarter have none,
+// so the "No schemes in this category for …" warning shows up.
+function schemesOf(amc, category) {
+  // Aditya Birla Technology gets all 3 plans so the Satellite → Core example shows a multi-plan move.
+  const count = amc.amc_name === "Aditya Birla SL MF" && category.classcode === 34 ? 3 : (amc.amc_code * 7 + category.classcode * 13) % 4;
+  const brand = amc.amc_name.replace(/ MF$/, "");
+  const topic = category.sub_category !== category.category ? category.sub_category : category.category.replace(/ Fund$/, "");
+  return Array.from({ length: count }, (_, i) => ({
+    schemecode: 100000 + category.classcode * 1000 + (amc.amc_code % 100) * 10 + i,
+    s_name: `${brand} ${topic} Fund - ${PLANS[i]}`,
+  }));
+}
+
+// AMC list per portfolio type, by category.
+const AMC_LISTS = {
+  core: (classCode) => AMCS.filter((a, i) => (i + Number(classCode)) % 5 !== 0),
+  satellite: (classCode) => AMCS.filter((a, i) => (i + Number(classCode)) % 3 === 0),
+};
+
+const getSchemes = (amcCodes, classCode) => {
+  const category = ALL_CATEGORIES.find((c) => String(c.classcode) === String(classCode));
+  return AMCS.filter((a) => amcCodes.includes(a.amc_code)).map((a) => ({ amcCode: a.amc_code, amcName: a.amc_name, schemes: schemesOf(a, category) }));
+};
+
+/* =====================================================================
+   Helpers, same rules as src/pages/research/common/portfolio-utils.js
+   ===================================================================== */
+const LOGO_COLORS = ["#4154f1", "#2eca6a", "#ff771d", "#e83e8c", "#0dcaf0", "#6f42c1", "#198754", "#fd7e14", "#20c997", "#0d6efd"];
+const amcColor = (code) => LOGO_COLORS[code % LOGO_COLORS.length];
+const amcInitials = (name) => (name || "").split(/\s+/).filter(Boolean).filter((w) => !["MF", "SIF"].includes(w)).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+const categoryLabel = ({ category, sub_category }) => (sub_category && sub_category !== category ? `${category} - ${sub_category}` : category);
+const categoryLabelOf = (classCode) => categoryLabel(ALL_CATEGORIES.find((c) => c.classcode === Number(classCode)));
+// Prioritised schemes first, in order, then the rest (the saved order).
+const ordered = (amcs) => [...amcs.filter((s) => s.priority).sort((a, b) => a.priority - b.priority), ...amcs.filter((s) => !s.priority)];
+const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const keepValidPriorities = (priorities, amcGroups, slots) => {
+  const listed = new Set(amcGroups.flatMap((g) => g.schemes.map((s) => String(s.schemecode))));
+  return Object.fromEntries(Object.entries(priorities).filter(([code, p]) => listed.has(code) && slots.includes(p)));
+};
+
+// Saved shape: every scheme, prioritised first in order, then the rest with priority null.
+// `prefs` (Satellite only) adds `reason` (null if none) and `existingSips` ("Continue" | "Pause").
+const buildBody = ({ category, classCode, amcGroups, priorities, prefs }) => {
+  const schemes = amcGroups.flatMap((g) => g.schemes.map((s) => ({
+    amcCode: g.amcCode, amcName: g.amcName, schemeName: s.s_name, schemeCode: s.schemecode, priority: priorities[s.schemecode] || null,
+    ...(prefs && { reason: prefs[s.schemecode]?.reason || null, existingSips: prefs[s.schemecode]?.sips || "Continue" }),
+  })));
+  const prioritised = schemes.filter((s) => s.priority).sort((a, b) => a.priority - b.priority);
+  return { category, classCode, amcs: [...prioritised, ...schemes.filter((s) => !s.priority)] };
+};
+
+const editState = (portfolio) => {
+  const priorities = {};
+  const prefs = {};
+  portfolio.amcs.forEach((el) => {
+    if (el.priority) priorities[el.schemeCode] = el.priority;
+    if (el.reason || el.existingSips) prefs[el.schemeCode] = { reason: el.reason || "", sips: el.existingSips || "Continue" };
+  });
+  return { amcCodes: [...new Set(portfolio.amcs.map((el) => el.amcCode))], priorities, prefs };
+};
+
+
+/* =====================================================================
+   Portfolio types
+   ===================================================================== */
+const KINDS = {
+  core: {
+    title: "Core Portfolio", icon: "fa-briefcase",
+    path: "/research/core-portfolio", editPath: "/research/core-portfolio/edit", listPath: "/research/core-portfolios-list",
+    slots: (n) => Array.from({ length: n }, (_, i) => 2 * i + 1), // P1, P3, P5 …
+  },
+  satellite: {
+    title: "Satellite Portfolio", icon: "fa-satellite",
+    path: "/research/satellite-portfolio", editPath: "/research/satellite-portfolio/edit", listPath: "/research/satellite-portfolios-list",
+    slots: (n) => Array.from({ length: n }, (_, i) => 2 * i + 2), // P2, P4, P6 …
+  },
+  residual: {
+    // Not saved: the AMCs left after Core and Satellite, worked out each time.
+    title: "Residual Portfolio", icon: "fa-puzzle-piece", listPath: "/research/residual-portfolios-list",
+  },
+};
+
+// [link, icon, label, other pages that highlight this link]. Each section is created from its
+// list page ("New …"), so the create and edit pages have no link of their own.
+const NAV = [
+  ["/research/core-portfolios-list", "fa-briefcase", "Core Portfolios", ["/research/core-portfolio", "/research/core-portfolio/edit"]],
+  ["/research/satellite-portfolios-list", "fa-satellite", "Satellite Portfolios", ["/research/satellite-portfolio", "/research/satellite-portfolio/edit"]],
+  ["/research/residual-portfolios-list", "fa-puzzle-piece", "Residual Portfolios"],
+  ["/research/switch-target", "fa-random", "Switch Target"],
+];
+
+const SATELLITE_REASONS = [
+  "Manager change", "Underperformed for 2+ quarters", "AUM falling", "Style drift",
+  "Mandate change", "Track record under 3 years", "Credit event (debt)", "Other",
+];
+
+/* ---------- Saved portfolios (in memory) ---------- */
+let idSeq = 1;
+const nextId = () => "pf" + idSeq++;
+const STORE = { core: [], satellite: [], switchTargets: {} }; // switchTargets: amcCode → schemeCode
+
+function seedPortfolio(kind, classCode, amcCount) {
+  const category = ALL_CATEGORIES.find((c) => c.classcode === classCode);
+  const groups = getSchemes(AMC_LISTS[kind](classCode).map((a) => a.amc_code), classCode).filter((g) => g.schemes.length).slice(0, amcCount);
+  const slots = KINDS[kind].slots(groups.length);
+  const priorities = {};
+  groups.forEach((g, i) => { priorities[g.schemes[(i + classCode) % g.schemes.length].schemecode] = slots[i]; });
+  const prefs = kind === "satellite" ? { [groups[0].schemes[0].schemecode]: { reason: "Style drift", sips: "Pause" } } : null;
+  return { _id: nextId(), ...buildBody({ category: category.category, classCode, amcGroups: groups, priorities, prefs }) };
+}
+
+[[1, 4], [2, 5], [3, 3], [4, 6], [5, 4], [6, 3], [32, 4], [33, 3], [10, 4], [11, 3], [20, 5], [21, 4]]
+  .forEach(([c, n]) => STORE.core.push(seedPortfolio("core", c, n)));
+[[34, 3], [3, 2], [22, 2], [40, 2]].forEach(([c, n]) => STORE.satellite.push(seedPortfolio("satellite", c, n)));
+/* =====================================================================
+   Loader, toast, routing
+   ===================================================================== */
+// Stands in for an API call: shows the global loader briefly, then runs `next`.
+function api(next) {
+  document.getElementById("loader").classList.add("show");
+  setTimeout(() => {
+    document.getElementById("loader").classList.remove("show");
+    next();
+    render();
+  }, 350);
+}
+
+let toastTimer;
+function toast(message) {
+  const el = document.getElementById("toast");
+  el.querySelector("span").textContent = message;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2500);
+}
+
+let navState = null; // like react-router's location.state
+let S = null; // state of the current page
+
+function navigate(path, state) {
+  navState = state || null;
+  if (location.hash === "#" + path) onRoute();
+  else location.hash = path;
+}
+
+function onRoute() {
+  const path = location.hash.slice(1) || KINDS.core.listPath;
+  const state = navState;
+  navState = null;
+  window.scrollTo(0, 0);
+  document.body.classList.remove("toggle-sidebar");
+
+  const kind = Object.keys(KINDS).find((k) => [KINDS[k].path, KINDS[k].editPath, KINDS[k].listPath].includes(path));
+  if (!kind && path !== SWITCH_PATH) return navigate(KINDS.core.listPath);
+
+  if (path === SWITCH_PATH) {
+    S = { page: "switch", open: null, confirm: null };
+  } else if (kind === "residual") {
+    S = { page: "residual-list", kind, resMove: null, amcEdit: null };
+  } else if (path === KINDS[kind].listPath) {
+    S = { page: "list", kind, pageNo: 1, open: state?.newId ? { [state.newId]: true } : {}, newId: state?.newId, updated: state?.updated };
+  } else {
+    startBuilder(kind, state?.portfolio);
+  }
+
+  document.getElementById("research-nav").innerHTML = NAV.map(([to, icon, label, alsoActive = []]) => {
+    const active = path === to || path.startsWith(to + "/") || alsoActive.includes(path);
+    return `<li class="ps-2"><a href="#${to}" class="${active ? "active" : ""}"><span class="menu-icon"><i class="fas ${icon}"></i></span><span class="ps-2">${label}</span></a></li>`;
+  }).join("");
+  render();
+}
+
+/* =====================================================================
+   Shared pieces
+   ===================================================================== */
+const card = (inner) => `<section class="cp-card mb-3">${inner}</section>`;
+const stepHead = (num, title, text, cls = "") =>
+  `<div class="cp-step-head ${cls}"><span class="cp-step-num">${num}</span><div><h2>${title}</h2><p>${text}</p></div></div>`;
+const pageHeader = (icon, title, right = "") => `
+  <div class="page-header ms-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <h3 class="page-title d-flex align-items-center mb-0">
+      <span class="page-title-icon bg-gradient-primary text-white me-2 rounded-circle"><i class="fas ${icon}"></i></span>${title}
+    </h3>${right}
+  </div>`;
+const logo = (code, name, sm = true) => `<span class="cp-amc-logo ${sm ? "sm" : ""}" style="background:${amcColor(code)}">${amcInitials(name)}</span>`;
+
+const assetTypeStep = (num) => card(
+  stepHead(num, "Choose an asset type", "We'll fetch the categories of this asset type.") +
+  `<div class="cp-pills">${ASSET_TYPES.map((t) => `
+    <button type="button" class="cp-pill ${t === S.assetType ? "active" : ""}" data-action="asset-type" data-value="${t}">
+      <i class="fas ${ASSET_TYPE_ICONS[t] || "fa-shapes"}"></i>${t}
+    </button>`).join("")}</div>`
+);
+
+const categorySelect = () => `
+  <label class="cp-field-label" for="category">${S.assetType} Category</label>
+  <select id="category" class="form-select" data-action="category">
+    <option value="">Select category</option>
+    ${S.categories.map((c) => `<option value="${c.classcode}" ${String(c.classcode) === S.classCode ? "selected" : ""}>${categoryLabel(c)}</option>`).join("")}
+  </select>`;
+
+// Step "Select AMCs": searchable grid, ticks or a single radio.
+function selectAmcs({ step, single, withFetch, emptyAmcNames = [], needsRefetch = false, title, text }) {
+  const query = S.amcSearch.trim().toLowerCase();
+  const visible = S.amcs.filter((a) => a.amc_name.toLowerCase().includes(query));
+  const selected = S.selectedAmcCodes;
+  let html = stepHead(step, title || (single ? "Select an AMC" : "Select AMCs"), text || (single ? "Pick one AMC to see its schemes." : "Pick one or more AMCs to see their schemes."));
+
+  html += `<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <div class="input-group cp-search">
+      <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
+      <input id="amc-search" type="search" class="form-control" placeholder="Search AMC" value="${esc(S.amcSearch)}" data-action="amc-search" />
+    </div>`;
+  if (!single) {
+    html += `
+    <button type="button" class="btn btn-sm btn-outline-primary" data-action="amc-select-matches" ${!query || !visible.length ? "disabled" : ""}
+      ${!query ? 'title="Search first, then select all matches"' : ""}>
+      ${query ? `Select ${visible.length} ${visible.length === 1 ? "match" : "matches"}` : "Select all"}
+    </button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="amc-clear" ${!selected.length ? "disabled" : ""}>Clear</button>
+    <span class="ms-auto small text-muted">${selected.length} of ${S.amcs.length} selected</span>`;
+  }
+  html += `</div>`;
+
+  html += !visible.length
+    ? `<div class="cp-empty">No AMC matches “${esc(S.amcSearch)}”.</div>`
+    : `<div class="row g-2">${visible.map((a) => {
+        const checked = selected.includes(a.amc_code);
+        return `<div class="col-12 col-sm-6 col-md-4 col-xl-2">
+          <label class="cp-amc ${checked ? "selected" : ""}">
+            <input type="${single ? "radio" : "checkbox"}" name="amc" class="form-check-input m-0" ${checked ? "checked" : ""} data-action="toggle-amc" data-code="${a.amc_code}" />
+            ${logo(a.amc_code, a.amc_name, false)}
+            <span class="cp-amc-name" title="${esc(a.amc_name)}">${esc(a.amc_name)}</span>
+          </label></div>`;
+      }).join("")}</div>`;
+
+  if (emptyAmcNames.length) {
+    html += `<div class="alert alert-warning small mt-3 mb-0">No schemes in this category for <strong>${esc(emptyAmcNames.join(", "))}</strong>, so
+      ${emptyAmcNames.length === 1 ? "it is" : "they are"} left out of the priorities.</div>`;
+  }
+  if (needsRefetch) {
+    html += `<div class="alert alert-info small mt-3 mb-0">AMCs changed. Fetch schemes again to continue; your priorities for AMCs still ticked are kept.</div>`;
+  }
+  if (withFetch) {
+    html += `<div class="d-flex justify-content-end mt-3">
+      <button type="button" class="btn btn-primary cp-fetch-btn" data-action="fetch-schemes" ${!selected.length ? "disabled" : ""}>
+        <i class="fas fa-cloud-download-alt me-2"></i>Fetch schemes</button></div>`;
+  }
+  return card(html);
+}
+
+/* =====================================================================
+   Core and Satellite Portfolio pages
+   ===================================================================== */
+function startBuilder(kind, editing) {
+  const initial = editing ? editState(editing) : null;
+  S = {
+    page: "builder", kind, editing,
+    assetType: "", categories: [], classCode: editing ? String(editing.classCode) : "",
+    amcs: [], amcSearch: "", selectedAmcCodes: initial?.amcCodes || [],
+    amcGroups: [], emptyAmcNames: [], priorities: initial?.priorities || {}, prefs: initial?.prefs || {},
+    schemeSearch: "", prioritisedOnly: false, collapsed: [], flash: null,
+  };
+  // When editing, the category is known, so its AMCs and the saved AMCs' schemes load straight away.
+  if (editing) api(() => { S.amcs = AMC_LISTS[kind](S.classCode); fetchBuilderSchemes(); });
+}
+
+function fetchBuilderSchemes() {
+  const groups = getSchemes(S.selectedAmcCodes, S.classCode);
+  const withSchemes = groups.filter((g) => g.schemes.length);
+  S.amcGroups = withSchemes;
+  S.priorities = keepValidPriorities(S.priorities, withSchemes, KINDS[S.kind].slots(withSchemes.length));
+  S.emptyAmcNames = groups.filter((g) => !g.schemes.length).map((g) => g.amcName);
+}
+
+function renderBuilder() {
+  const k = KINDS[S.kind];
+  const ed = S.editing;
+  const slots = k.slots(S.amcGroups.length);
+  let html = pageHeader(k.icon, ed ? `Edit ${k.title}` : k.title);
+
+  if (ed) html += card(stepHead('<i class="fas fa-pen" style="font-size:14px"></i>', `Editing ${esc(ed.category)}`, "The category stays the same. Change the AMCs or priorities, then save.", "mb-0"));
+  if (!ed) html += assetTypeStep(1);
+  if (!ed && S.assetType) {
+    html += card(stepHead(2, "Choose a category", "We'll fetch the AMCs that have schemes in this category.") +
+      `<div class="row"><div class="col-md-6 col-lg-4">${categorySelect()}</div></div>`);
+  }
+  if (S.classCode && S.amcs.length) {
+    html += selectAmcs({
+      step: 3, single: false, withFetch: true, emptyAmcNames: S.emptyAmcNames,
+      needsRefetch: !S.amcGroups.length && Object.keys(S.priorities).length > 0,
+    });
+  }
+  if (S.amcGroups.length) {
+    html += card(
+      stepHead(4, S.kind === "satellite" ? "Assign priority and set preferences" : "Assign priorities", `Give schemes a priority from P${slots[0]} (highest) to P${slots[slots.length - 1]}. Each priority holds one scheme, and each AMC can have only one prioritised scheme.`) +
+      // Satellite's table has two more columns, so it takes the full width and the slots go below it.
+      (S.kind === "satellite"
+        ? `<div class="row g-4"><div class="col-12">${schemesTable(slots)}</div><div class="col-12">${prioritySlots(slots, true)}</div></div>`
+        : `<div class="row g-4"><div class="col-xl-8">${schemesTable(slots)}</div><div class="col-xl-4">${prioritySlots(slots)}</div></div>`)
+    );
+  }
+  return html;
+}
+
+// Reason (none by default) and Existing SIPs (Continue by default) cells of one scheme.
+const prefCells = (code) => {
+  const pref = S.prefs[code] || {};
+  const sips = pref.sips || "Continue";
+  return `
+    <td><select class="form-select form-select-sm" data-action="set-reason" data-code="${code}">
+      <option value="">Choose a reason</option>
+      ${SATELLITE_REASONS.map((r) => `<option ${pref.reason === r ? "selected" : ""}>${r}</option>`).join("")}
+    </select></td>
+    <td><select class="form-select form-select-sm ${sips === "Pause" ? "text-danger fw-semibold" : ""}" data-action="set-sips" data-code="${code}">
+      ${["Continue", "Pause"].map((o) => `<option ${sips === o ? "selected" : ""}>${o}</option>`).join("")}
+    </select></td>`;
+};
+
+function schemesTable(slots) {
+  const query = S.schemeSearch.trim().toLowerCase();
+  const holderOf = (p) => Object.keys(S.priorities).find((code) => S.priorities[code] === p);
+  const groups = S.amcGroups
+    .map((g) => ({ ...g, visible: g.schemes.filter((s) => s.s_name.toLowerCase().includes(query) && (!S.prioritisedOnly || S.priorities[s.schemecode])) }))
+    .filter((g) => g.visible.length);
+
+  // Satellite also takes a reason and what to do with existing SIPs, per scheme.
+  const withPrefs = S.kind === "satellite";
+  const cols = withPrefs ? 4 : 2;
+  let rows = !groups.length ? `<tr><td colspan="${cols}" class="text-center text-muted py-4">No schemes match.</td></tr>` : "";
+  groups.forEach((g) => {
+    const open = !S.collapsed.includes(g.amcCode);
+    const holder = g.schemes.find((s) => S.priorities[s.schemecode]);
+    rows += `<tr class="cp-group-row"><td colspan="${cols}">
+      <button type="button" class="cp-group-toggle" data-action="toggle-group" data-code="${g.amcCode}">
+        <i class="fas fa-chevron-${open ? "down" : "right"}" style="font-size:11px"></i>
+        ${logo(g.amcCode, g.amcName)}
+        <span class="fw-semibold">${esc(g.amcName)}</span>
+        <span class="text-muted small">${g.schemes.length} schemes</span>
+        ${holder ? `<span class="cp-tag ms-auto">P${S.priorities[holder.schemecode]} assigned</span>` : ""}
+      </button></td></tr>`;
+    if (!open) return;
+    g.visible.forEach((s) => {
+      const current = S.priorities[s.schemecode];
+      const locked = holder && holder.schemecode !== s.schemecode;
+      rows += `<tr id="scheme-${s.schemecode}" class="${S.flash === s.schemecode ? "cp-flash" : ""}">
+        <td><div class="cp-scheme-name">${esc(s.s_name)}</div><div class="text-muted small">Code ${s.schemecode}</div></td>
+        <td><select class="form-select form-select-sm cp-prio ${current ? "set" : ""}" data-action="set-priority" data-code="${s.schemecode}"
+            ${locked ? 'disabled title="This AMC already has a prioritised scheme"' : ""}>
+          <option value="">${locked ? "AMC already prioritised" : "Set priority"}</option>
+          ${slots.map((p) => {
+            const h = holderOf(p);
+            const taken = h && Number(h) !== s.schemecode;
+            return `<option value="${p}" ${current === p ? "selected" : ""} ${taken ? "disabled" : ""}>P${p}${taken ? " · taken" : ""}</option>`;
+          }).join("")}
+        </select></td>${withPrefs ? prefCells(s.schemecode) : ""}</tr>`;
+    });
+  });
+
+  return `
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+      <div class="input-group cp-search">
+        <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
+        <input id="scheme-search" type="search" class="form-control" placeholder="Search scheme" value="${esc(S.schemeSearch)}" data-action="scheme-search" />
+      </div>
+      <div class="form-check form-switch mb-0">
+        <input id="prioritised-only" type="checkbox" class="form-check-input" ${S.prioritisedOnly ? "checked" : ""} data-action="prioritised-only" />
+        <label class="form-check-label" for="prioritised-only">Prioritised only</label>
+      </div>
+    </div>
+    <div class="cp-table-wrap"><table class="table cp-table align-middle mb-0">
+      <thead><tr><th>Scheme</th><th style="width:${withPrefs ? 200 : 220}px">Priority</th>
+        ${withPrefs ? `<th style="width:240px">Reason</th><th style="width:150px">Existing SIPs</th>` : ""}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
+// `wide`: the panel spans the page (Satellite), so the slots sit in a grid and it doesn't stick.
+function prioritySlots(slots, wide = false) {
+  const k = KINDS[S.kind];
+  const holders = {};
+  S.amcGroups.forEach((g) => g.schemes.forEach((s) => { const p = S.priorities[s.schemecode]; if (p) holders[p] = { s, amcName: g.amcName }; }));
+  const assigned = Object.keys(holders).length;
+  const remaining = slots.length - assigned;
+  const slotHtml = (p) => holders[p]
+    ? `<button type="button" class="cp-slot filled" data-action="find" data-code="${holders[p].s.schemecode}">
+        <span class="cp-slot-num">P${p}</span>
+        <span class="cp-min-w-0 text-start"><span class="d-block cp-scheme-name text-truncate">${esc(holders[p].s.s_name)}</span>
+        <span class="d-block text-muted small">${esc(holders[p].amcName)}</span></span></button>`
+    : `<div class="cp-slot"><span class="cp-slot-num">P${p}</span><span class="text-muted">Not assigned</span></div>`;
+
+  return `<div class="cp-slots ${wide ? "position-static" : ""}">
+    <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
+      <h3 class="cp-slots-title">${k.title} · ${esc(S.editing ? S.editing.category : S.assetType)}</h3>
+      <span class="cp-tag">${assigned} / ${slots.length} assigned</span>
+    </div>
+    <p class="text-muted small mb-3">Click a filled priority to find its scheme in the table.</p>
+    ${wide
+      ? `<div class="row gx-2">${slots.map((p) => `<div class="col-md-6 col-xl-4">${slotHtml(p)}</div>`).join("")}</div>`
+      : slots.map(slotHtml).join("")}
+    ${remaining > 0 ? `<p class="small text-danger mb-0 mt-2">Assign ${remaining} more ${remaining === 1 ? "priority" : "priorities"} to save.</p>` : ""}
+    <div class="d-flex gap-2 mt-3 ${wide ? "justify-content-end" : ""}">
+      <button type="button" class="btn btn-primary cp-fetch-btn ${wide ? "" : "flex-grow-1"} justify-content-center" data-action="save" ${remaining > 0 ? "disabled" : ""}>
+        <i class="fas fa-check-circle me-2"></i>Save ${k.title.toLowerCase()}</button>
+      <button type="button" class="btn btn-outline-secondary" title="Clear all priorities" data-action="reset" ${!assigned ? "disabled" : ""}><i class="fas fa-undo"></i></button>
+    </div></div>`;
+}
+
+function saveBuilder() {
+  const k = KINDS[S.kind];
+  const ed = S.editing;
+  const selected = ed || S.categories.find((c) => String(c.classcode) === S.classCode);
+  const body = buildBody({
+    category: selected.category, classCode: ed ? ed.classCode : selected.classcode, amcGroups: S.amcGroups, priorities: S.priorities,
+    prefs: S.kind === "satellite" ? S.prefs : null,
+  });
+  api(() => {
+    let id;
+    if (ed) {
+      id = ed._id;
+      Object.assign(STORE[S.kind].find((p) => p._id === id), body);
+    } else {
+      id = nextId();
+      STORE[S.kind].unshift({ _id: id, ...body });
+    }
+    toast(`${k.title} saved successfully`);
+    navigate(k.listPath, { newId: id, updated: Boolean(ed) });
+  });
+}
+
+/* =====================================================================
+   Saved portfolio lists
+   ===================================================================== */
+const PAGE_LIMIT = 10;
+
+function portfolioRow(p, isNew, newLabel) {
+  const open = Boolean(S.open[p._id]);
+  const schemes = p.amcs;
+  const ranked = schemes.filter((s) => s.priority).sort((a, b) => a.priority - b.priority);
+  const unranked = schemes.filter((s) => !s.priority);
+  const hasRanks = ranked.length > 0;
+  const listed = hasRanks ? ranked : unranked;
+  const previewAmcs = listed.filter((el, i) => listed.findIndex((o) => o.amcCode === el.amcCode) === i);
+
+  return `<article class="cp-row ${open ? "open" : ""} ${isNew ? "new" : ""}">
+    <div class="d-flex align-items-center">
+      <button type="button" class="cp-row-head" data-action="toggle-row" data-id="${p._id}">
+        <span class="cp-min-w-0 flex-grow-1">
+          <span class="d-flex align-items-center gap-2"><span class="cp-portfolio-title text-truncate">${esc(categoryLabelOf(p.classCode))}</span>
+            ${isNew ? `<span class="cp-status new">${newLabel}</span>` : ""}</span>
+          <span class="d-block text-muted small">${hasRanks ? `${ranked.length} ranked · ` : ""}${schemes.length} ${schemes.length === 1 ? "scheme" : "schemes"}</span>
+        </span>
+        <span class="cp-avatars d-none d-md-flex">
+          ${previewAmcs.slice(0, 5).map((s) => `<span class="cp-amc-logo sm" title="${hasRanks ? `P${s.priority} · ` : ""}${esc(s.amcName)}" style="background:${amcColor(s.amcCode)}">${amcInitials(s.amcName)}</span>`).join("")}
+          ${previewAmcs.length > 5 ? `<span class="cp-avatar-more">+${previewAmcs.length - 5}</span>` : ""}
+        </span>
+        <i class="fas fa-chevron-down cp-row-chevron"></i>
+      </button>
+      <button type="button" class="cp-row-edit" title="Edit portfolio" data-action="edit" data-id="${p._id}"><i class="fas fa-pen" style="font-size:12px"></i></button>
+    </div>
+    ${open ? `<div class="cp-row-body">
+      ${!schemes.length ? `<div class="text-muted small">No schemes in this portfolio.</div>` : ""}
+      ${listed.length ? `<ol class="cp-rank">${listed.map((s) => `<li class="cp-rank-item">
+          ${hasRanks ? `<span class="cp-rank-num">P${s.priority}</span>` : ""}
+          ${logo(s.amcCode, s.amcName)}
+          <span class="cp-scheme-name cp-one-line flex-grow-1">${esc(s.schemeName)}</span>
+          ${s.reason ? `<span class="cp-tag d-none d-md-inline">${esc(s.reason)}</span>` : ""}
+          ${s.existingSips === "Pause" ? `<span class="cp-status text-nowrap">SIPs paused</span>` : ""}
+          <span class="text-muted cp-xs text-nowrap d-none d-md-inline">${esc(s.amcName)} · ${s.schemeCode}</span>
+          ${s.priority ? `<button type="button" class="btn btn-outline-primary cp-move-btn" data-action="move-open" data-id="${p._id}" data-code="${s.schemeCode}"><i class="fas fa-exchange-alt me-1"></i>Move to ${SHORT_NAME[MOVE_TO[S.kind]]}</button>` : ""}</li>`).join("")}</ol>` : ""}
+      ${hasRanks && unranked.length ? `<div class="mt-3"><div class="cp-subhead">Not prioritised · ${unranked.length}</div>
+        <div class="d-flex flex-wrap gap-2">${unranked.map((s) => `<span class="cp-chip" title="${esc(s.amcName)} · ${s.schemeCode}${s.reason ? ` · ${esc(s.reason)}` : ""}">${esc(s.schemeName)}${s.existingSips === "Pause" ? " · SIPs paused" : ""}</span>`).join("")}</div></div>` : ""}
+    </div>` : ""}
+  </article>`;
+}
+
+/* ---------- Move between Core and Satellite ---------- */
+const MOVE_TO = { core: "satellite", satellite: "core" };
+const SHORT_NAME = { core: "Core", satellite: "Satellite" };
+
+// "Aditya Birla SL Technology Fund - Direct Plan - Growth" → "Aditya Birla SL Technology Fund"
+const fundName = (schemeName) => schemeName.split(" - ")[0];
+
+// A scheme moves together with its other plans (Direct/Regular, Growth/IDCW) in the same portfolio.
+// They go to the other side's portfolio of the same category, or a new one. Each AMC holds one
+// priority, so the clicked plan gets the next free slot there only if its AMC has none yet;
+// the other plans are added without a priority. Plans already in the target are left as they are.
+function movePlan() {
+  const from = STORE[S.kind].find((p) => p._id === S.move.id);
+  const scheme = from.amcs.find((s) => s.schemeCode === S.move.code);
+  const toKind = MOVE_TO[S.kind];
+  const target = STORE[toKind].find((p) => Number(p.classCode) === Number(from.classCode));
+  const targetSchemes = target ? target.amcs : [];
+  const ranked = targetSchemes.filter((s) => s.priority);
+  const inTarget = (s) => targetSchemes.some((t) => t.schemeCode === s.schemeCode);
+  const priority = ranked.some((s) => s.amcCode === scheme.amcCode) || inTarget(scheme) ? null : KINDS[toKind].slots(ranked.length + 1).pop();
+  const plans = from.amcs.filter((s) => s.amcCode === scheme.amcCode && fundName(s.schemeName) === fundName(scheme.schemeName));
+  // Satellite keeps a reason and SIP setting per scheme; Core has neither.
+  const moved = plans.filter((s) => !inTarget(s)).map(({ reason, existingSips, ...s }) => ({
+    ...s, priority: s.schemeCode === scheme.schemeCode ? priority : null,
+    ...(toKind === "satellite" && { reason: null, existingSips: "Continue" }),
+  }));
+  return { from, scheme, toKind, target, plans, moved };
+}
+
+function moveDialog() {
+  const { scheme, toKind } = movePlan();
+  return `<div class="cp-modal"><div class="cp-modal-box" role="dialog" aria-modal="true">
+    <h6 class="mb-2">Move this scheme to ${SHORT_NAME[toKind]}?</h6>
+    <div class="d-flex align-items-center gap-2 mb-3 small">${logo(scheme.amcCode, scheme.amcName)}<span class="cp-scheme-name">${esc(scheme.schemeName)}</span></div>
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-sm btn-light" data-action="move-cancel">Cancel</button>
+      <button type="button" class="btn btn-sm btn-primary" data-action="move-confirm">Move</button>
+    </div></div></div>`;
+}
+
+// Takes schemes out of a saved portfolio and closes the gap: Core stays P1, P3 … and Satellite
+// P2, P4 … without holes. A portfolio left with no schemes is deleted.
+function dropSchemes(kind, portfolio, isDropped) {
+  const rest = ordered(portfolio.amcs.filter((s) => !isDropped(s)));
+  const slots = KINDS[kind].slots(rest.length);
+  portfolio.amcs = rest.map((s, i) => (s.priority ? { ...s, priority: slots[i] } : s));
+  if (!portfolio.amcs.length) STORE[kind] = STORE[kind].filter((p) => p !== portfolio);
+}
+
+function moveScheme() {
+  const { from, toKind, target, plans, moved } = movePlan();
+  if (!target) STORE[toKind].unshift({ _id: nextId(), category: from.category, classCode: from.classCode, amcs: ordered(moved) });
+  else target.amcs = ordered([...target.amcs, ...moved]);
+
+  const movedCodes = plans.map((s) => s.schemeCode);
+  dropSchemes(S.kind, from, (s) => movedCodes.includes(s.schemeCode));
+
+  S.move = null;
+  toast(`Moved to ${SHORT_NAME[toKind]} · ${categoryLabelOf(from.classCode)}`);
+}
+
+function renderList() {
+  const k = KINDS[S.kind];
+  const name = k.title.toLowerCase();
+  const rows = STORE[S.kind];
+  const total = rows.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
+  const pageRows = rows.slice((S.pageNo - 1) * PAGE_LIMIT, S.pageNo * PAGE_LIMIT);
+  const newLabel = S.updated ? "Updated" : "New";
+
+  let html = pageHeader("fa-list-ul", `Saved ${k.title}s`,
+    `<a href="#${k.path}" class="btn btn-primary cp-fetch-btn text-white"><i class="fas fa-plus me-2"></i>New ${name}</a>`);
+
+  html += `<div class="d-flex justify-content-end mb-3">
+    <span class="text-muted small">${total} ${total === 1 ? "portfolio" : "portfolios"}</span></div>`;
+
+  if (!total) {
+    html += card(`<div class="cp-empty"><p class="mb-3">No ${name}s yet.</p><a href="#${k.path}" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i>Create the first one</a></div>`);
+    return html;
+  }
+
+  html += `<div class="cp-list">${pageRows.map((p) => {
+    const isNew = Boolean(S.newId) && p._id === S.newId;
+    return portfolioRow(p, isNew, newLabel);
+  }).join("")}</div>`;
+
+  const from = (S.pageNo - 1) * PAGE_LIMIT + 1;
+  const to = Math.min(S.pageNo * PAGE_LIMIT, total);
+  html += `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+    <span class="text-muted small">Showing ${from}–${to} of ${total} portfolios</span>
+    <ul class="pagination pagination-sm mb-0">
+      <li class="page-item ${S.pageNo <= 1 ? "disabled" : ""}"><button type="button" class="page-link" data-action="page" data-value="-1">Previous</button></li>
+      <li class="page-item active"><span class="page-link">${S.pageNo} / ${totalPages}</span></li>
+      <li class="page-item ${S.pageNo >= totalPages ? "disabled" : ""}"><button type="button" class="page-link" data-action="page" data-value="1">Next</button></li>
+    </ul></div>`;
+  return html;
+}
+
+// AMCs in any saved Core or Satellite portfolio.
+const usedAmcCodes = () => new Set([...STORE.core, ...STORE.satellite].flatMap((p) => p.amcs.map((s) => s.amcCode)));
+
+/* =====================================================================
+   Residual Portfolios: AMCs not in Core or Satellite
+   ===================================================================== */
+const residualAmcs = () => {
+  const used = usedAmcCodes();
+  return AMCS.filter((a) => !used.has(a.amc_code));
+};
+
+// Priorities a new scheme can take in a category's Core or Satellite portfolio: any current one, or the next new one.
+function slotsFor(kind, classCode) {
+  const target = STORE[kind].find((p) => Number(p.classCode) === Number(classCode));
+  const ranked = target ? target.amcs.filter((s) => s.priority).length : 0;
+  return KINDS[kind].slots(ranked + 1);
+}
+
+function renderResidualList() {
+  const amcs = residualAmcs();
+  const inUse = AMCS.length - amcs.length;
+  let html = pageHeader("fa-puzzle-piece", "Residual Portfolios", `<div class="d-flex align-items-center gap-2">
+    <span class="cp-tag">${inUse} of ${AMCS.length} AMCs in Core and Satellite</span>
+    <button type="button" class="btn btn-sm btn-outline-primary" data-action="amc-edit-open"><i class="fas fa-pen me-1"></i>Edit</button></div>`);
+  html += `<div class="alert alert-info small d-flex gap-2 mb-3"><i class="fas fa-info-circle mt-1"></i>
+    <span>Schemes under these AMCs will automatically be suggested for redemption. You can move them to
+    <strong>Under-watch (Satellite)</strong>, which is recommended, or to <strong>Satisfactory (Core)</strong>.</span></div>
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+    <span class="text-muted small">AMCs not used in any Core or Satellite portfolio.</span>
+    <span class="text-muted small text-nowrap">${amcs.length} ${amcs.length === 1 ? "AMC" : "AMCs"}</span></div>`;
+  if (!amcs.length) return html + card(`<div class="cp-empty">Every AMC is in a Core or Satellite portfolio.</div>`);
+  return html + `<div class="cp-list">${amcs.map((a) => `<article class="cp-row"><div class="cp-row-head">
+      ${logo(a.amc_code, a.amc_name, false)}
+      <span class="cp-portfolio-title flex-grow-1 text-truncate">${esc(a.amc_name)}</span>
+      <button type="button" class="btn btn-outline-primary cp-move-btn" data-action="res-open" data-code="${a.amc_code}"><i class="fas fa-exchange-alt me-1"></i>Move</button>
+    </div></article>`).join("")}</div>`;
+}
+
+// AMCs with schemes in Core or Satellite, and how many portfolios of each they are in.
+function inUseAmcs() {
+  const count = (kind, code) => STORE[kind].filter((p) => p.amcs.some((s) => s.amcCode === code)).length;
+  return AMCS.filter((a) => usedAmcCodes().has(a.amc_code)).map((a) => ({ ...a, core: count("core", a.amc_code), satellite: count("satellite", a.amc_code) }));
+}
+
+function amcEditDialog() {
+  const amcs = inUseAmcs();
+  const confirm = S.amcEdit.confirm && AMCS.find((a) => a.amc_code === S.amcEdit.confirm);
+  const where = (a) => [a.core && `${a.core} Core`, a.satellite && `${a.satellite} Satellite`].filter(Boolean).join(" · ");
+  let html = `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h6 class="mb-0">AMCs in Core and Satellite · ${amcs.length}</h6>
+      <button type="button" class="btn-close" aria-label="Close" data-action="amc-edit-close"></button></div>
+    <div class="cp-amc-tiles">${amcs.map((a) => `<div class="cp-amc-tile">
+      ${logo(a.amc_code, a.amc_name, false)}
+      <span class="cp-min-w-0 flex-grow-1"><span class="cp-amc-name d-block">${esc(a.amc_name)}</span><span class="text-muted cp-xs">${where(a)}</span></span>
+      <button type="button" class="btn btn-sm btn-outline-danger" data-action="amc-remove" data-code="${a.amc_code}">Remove</button></div>`).join("")}</div>
+  </div></div>`;
+  if (confirm) {
+    html += `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
+      <h6 class="d-flex align-items-center gap-2 mb-2">${logo(confirm.amc_code, confirm.amc_name)}Remove ${esc(confirm.amc_name)}?</h6>
+      <p class="small text-muted mb-3">All its schemes will be removed from Core and Satellite categories, and all schemes of this AMC will be recommended for redemption.</p>
+      <div class="d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-sm btn-light" data-action="amc-remove-cancel">Cancel</button>
+        <button type="button" class="btn btn-sm btn-danger" data-action="amc-remove-confirm">Remove</button>
+      </div></div></div>`;
+  }
+  return html;
+}
+
+function removeAmc() {
+  const code = S.amcEdit.confirm;
+  ["core", "satellite"].forEach((kind) => [...STORE[kind]].forEach((p) => dropSchemes(kind, p, (s) => s.amcCode === code)));
+  S.amcEdit.confirm = null;
+  toast(`${AMCS.find((a) => a.amc_code === code).amc_name} removed from Core and Satellite`);
+}
+
+function residualMoveDialog() {
+  const m = S.resMove;
+  const amc = AMCS.find((a) => a.amc_code === m.amcCode);
+  const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
+  const schemes = category ? schemesOf(amc, category) : [];
+  const target = category && STORE[m.to].find((p) => Number(p.classCode) === category.classcode);
+  const holder = (p) => target?.amcs.find((s) => s.priority === p);
+  const field = (label, action, value, placeholder, options) => `<div class="mb-2">
+    <label class="cp-field-label">${label}</label>
+    <select class="form-select form-select-sm" data-action="${action}"><option value="">${placeholder}</option>
+      ${options.map(([v, text]) => `<option value="${v}" ${String(v) === value ? "selected" : ""}>${esc(text)}</option>`).join("")}</select></div>`;
+  const ready = m.schemeCode && m.priority;
+  return `<div class="cp-modal"><div class="cp-modal-box" role="dialog" aria-modal="true">
+    <h6 class="d-flex align-items-center gap-2 mb-3">${logo(amc.amc_code, amc.amc_name)}Move ${esc(amc.amc_name)}</h6>
+    <div class="mb-2"><label class="cp-field-label">Move to</label>
+      <div class="d-flex gap-3">${[["satellite", "Satellite (recommended)"], ["core", "Core"]].map(([v, text]) => `
+        <label class="form-check mb-0"><input type="radio" name="res-to" class="form-check-input" value="${v}" data-action="res-to" ${m.to === v ? "checked" : ""} />
+          <span class="form-check-label small">${text}</span></label>`).join("")}</div></div>
+    ${field("Asset type", "res-asset", m.assetType, "Select asset type", ASSET_TYPES.map((t) => [t, t]))}
+    ${m.assetType ? field("Category", "res-category", m.classCode, "Select category", CATEGORIES[m.assetType].map((c) => [c.classcode, categoryLabel(c)])) : ""}
+    ${category && !schemes.length ? `<p class="small text-muted mb-2">This AMC has no scheme in this category.</p>` : ""}
+    ${schemes.length ? field("Scheme", "res-scheme", m.schemeCode, "Select scheme", schemes.map((s) => [s.schemecode, s.s_name])) : ""}
+    ${schemes.length ? field("Priority", "res-priority", m.priority, "Select priority",
+        slotsFor(m.to, category.classcode).map((p) => [p, holder(p) ? `P${p} · now ${holder(p).schemeName}` : `P${p} · new`])) : ""}
+    <div class="d-flex justify-content-end gap-2 mt-3">
+      <button type="button" class="btn btn-sm btn-light" data-action="res-cancel">Cancel</button>
+      <button type="button" class="btn btn-sm btn-primary" data-action="res-confirm" ${ready ? "" : "disabled"}>Move</button>
+    </div></div></div>`;
+}
+
+// The chosen scheme takes the chosen priority; schemes from that priority down move one place lower.
+// Its other plans come along without a priority, as in Core ↔ Satellite moves.
+function moveResidual() {
+  const m = S.resMove;
+  const amc = AMCS.find((a) => a.amc_code === m.amcCode);
+  const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
+  const schemes = schemesOf(amc, category);
+  const chosen = schemes.find((s) => String(s.schemecode) === m.schemeCode);
+  const priority = Number(m.priority);
+  const added = schemes.filter((s) => fundName(s.s_name) === fundName(chosen.s_name)).map((s) => ({
+    amcCode: amc.amc_code, amcName: amc.amc_name, schemeName: s.s_name, schemeCode: s.schemecode,
+    priority: s === chosen ? priority : null,
+    ...(m.to === "satellite" && { reason: null, existingSips: "Continue" }),
+  }));
+  const target = STORE[m.to].find((p) => Number(p.classCode) === category.classcode);
+  if (!target) STORE[m.to].unshift({ _id: nextId(), category: category.category, classCode: category.classcode, amcs: ordered(added) });
+  else target.amcs = ordered([...target.amcs.map((s) => (s.priority >= priority ? { ...s, priority: s.priority + 2 } : s)), ...added]);
+  S.resMove = null;
+  toast(`Moved ${amc.amc_name} to ${SHORT_NAME[m.to]} · ${categoryLabel(category)}`);
+}
+
+/* =====================================================================
+   Switch Target: one target fund per AMC for switch recommendations
+   ===================================================================== */
+const SWITCH_PATH = "/research/switch-target";
+
+// Every scheme of an AMC in Core and Satellite, with where it sits. Core first, in saved order.
+const amcSchemes = (code) => ["core", "satellite"].flatMap((kind) => STORE[kind].flatMap((p) =>
+  p.amcs.filter((s) => s.amcCode === code).map((s) => ({ ...s, kind, categoryLabel: categoryLabelOf(p.classCode) }))));
+
+// The saved target, or the AMC's first scheme by default (also if the saved one has left Core and Satellite).
+const switchTarget = (code) => {
+  const schemes = amcSchemes(code);
+  return schemes.find((s) => s.schemeCode === STORE.switchTargets[code]) || schemes[0];
+};
+
+const schemeWhere = (s) => `${SHORT_NAME[s.kind]} · ${s.categoryLabel}${s.priority ? ` · P${s.priority}` : ""}`;
+
+function renderSwitchTarget() {
+  const amcs = AMCS.filter((a) => usedAmcCodes().has(a.amc_code));
+  let html = pageHeader("fa-random", "Switch Target", `<span class="cp-tag">${amcs.length} AMCs in Core and Satellite</span>`);
+  html += `<p class="text-muted small mb-3">Click an AMC to see its schemes and choose the fund that switch recommendations point to.</p>`;
+  if (!amcs.length) return html + card(`<div class="cp-empty">No AMC is in a Core or Satellite portfolio yet.</div>`);
+  return html + `<div class="cp-list">${amcs.map((a) => {
+    const count = amcSchemes(a.amc_code).length;
+    return `<article class="cp-row ${S.open === a.amc_code ? "open" : ""}"><button type="button" class="cp-row-head" data-action="switch-open" data-code="${a.amc_code}">
+      ${logo(a.amc_code, a.amc_name, false)}
+      <span class="cp-min-w-0 flex-grow-1"><span class="cp-portfolio-title d-block text-truncate">${esc(a.amc_name)}</span>
+        <span class="d-block text-muted small text-truncate">Target: ${esc(switchTarget(a.amc_code).schemeName)}</span></span>
+      <span class="cp-chip text-nowrap d-none d-md-inline">${count} ${count === 1 ? "scheme" : "schemes"}</span>
+      <i class="fas fa-chevron-right cp-row-chevron"></i></button></article>`;
+  }).join("")}</div>`;
+}
+
+function switchPane() {
+  const amc = AMCS.find((a) => a.amc_code === S.open);
+  const schemes = amcSchemes(amc.amc_code);
+  const target = switchTarget(amc.amc_code);
+  const picked = S.confirm && schemes.find((s) => s.schemeCode === S.confirm);
+  let html = `<div class="cp-pane-backdrop" data-action="switch-close"></div>
+  <aside class="cp-pane" role="dialog" aria-modal="true">
+    <div class="cp-pane-head">${logo(amc.amc_code, amc.amc_name, false)}
+      <h6 class="mb-0 flex-grow-1">${esc(amc.amc_name)}</h6>
+      <button type="button" class="btn-close" aria-label="Close" data-action="switch-close"></button></div>
+    <div class="cp-pane-body">
+      <label class="cp-field-label" for="switch-target">Switch target</label>
+      <select id="switch-target" class="form-select mb-4" data-action="switch-set">
+        ${schemes.filter((s, i) => schemes.findIndex((o) => o.schemeCode === s.schemeCode) === i).map((s) => `<option value="${s.schemeCode}" ${s.schemeCode === target.schemeCode ? "selected" : ""}>${esc(s.schemeName)} (${schemeWhere(s)})</option>`).join("")}
+      </select>
+      <div class="cp-subhead">Schemes in Core and Satellite · ${schemes.length}</div>
+      <ol class="cp-rank">${schemes.map((s) => `<li class="cp-rank-item ${s.schemeCode === target.schemeCode ? "target" : ""}">
+        <span class="cp-rank-num">${s.priority ? `P${s.priority}` : "–"}</span>
+        <span class="cp-min-w-0 flex-grow-1"><span class="cp-scheme-name d-block">${esc(s.schemeName)}</span>
+          <span class="text-muted cp-xs">${SHORT_NAME[s.kind]} · ${esc(s.categoryLabel)}</span></span>
+        ${s.schemeCode === target.schemeCode ? `<span class="cp-tag">Target</span>` : ""}</li>`).join("")}</ol>
+    </div></aside>`;
+  if (picked) {
+    html += `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
+      <h6 class="mb-2">Change switch target?</h6>
+      <p class="small text-muted mb-3">Switch recommendations for all other schemes under <strong>${esc(amc.amc_name)}</strong> will show
+        <strong>${esc(picked.schemeName)}</strong> as the target fund.</p>
+      <div class="d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-sm btn-light" data-action="switch-cancel">Cancel</button>
+        <button type="button" class="btn btn-sm btn-primary" data-action="switch-confirm">Confirm</button>
+      </div></div></div>`;
+  }
+  return html;
+}
+
+function setSwitchTarget() {
+  STORE.switchTargets[S.open] = S.confirm;
+  const amc = AMCS.find((a) => a.amc_code === S.open);
+  toast(`Switch target for ${amc.amc_name} updated`);
+  S.confirm = null;
+}
+
+/* =====================================================================
+   Render and events
+   ===================================================================== */
+function render() {
+  // Keep the caret in a search box while typing re-renders the page.
+  const focused = document.activeElement;
+  const focusId = focused?.id;
+  const caret = focused?.selectionStart;
+
+  const pages = { list: renderList, "residual-list": renderResidualList, builder: renderBuilder, switch: renderSwitchTarget };
+  document.getElementById("content").innerHTML = pages[S.page]() + (S.move ? moveDialog() : "") + (S.resMove ? residualMoveDialog() : "") + (S.amcEdit ? amcEditDialog() : "") + (S.open && S.page === "switch" ? switchPane() : "");
+
+  if (focusId && focused.matches('input[type="search"], input[type="text"]')) {
+    const el = document.getElementById(focusId);
+    if (el) { el.focus(); el.setSelectionRange(caret, caret); }
+  }
+}
+
+// Changing the AMCs hides fetched schemes until the next fetch (priorities are kept).
+function setSelectedAmcs(codes) {
+  S.selectedAmcCodes = codes;
+  S.amcGroups = [];
+  S.emptyAmcNames = [];
+}
+
+const ACTIONS = {
+  "asset-type": (el) => {
+    S.assetType = el.dataset.value;
+    S.categories = [];
+    S.classCode = "";
+    S.amcs = []; setSelectedAmcs([]); S.priorities = {};
+    api(() => { S.categories = CATEGORIES[S.assetType]; });
+  },
+  category: (el) => {
+    S.classCode = el.value;
+    S.amcs = []; S.amcSearch = ""; setSelectedAmcs([]); S.priorities = {};
+    if (S.classCode) api(() => { S.amcs = AMC_LISTS[S.kind](S.classCode); });
+  },
+  "amc-search": (el) => { S.amcSearch = el.value; },
+  "toggle-amc": (el) => {
+    const code = Number(el.dataset.code);
+    setSelectedAmcs(S.selectedAmcCodes.includes(code) ? S.selectedAmcCodes.filter((c) => c !== code) : [...S.selectedAmcCodes, code]);
+  },
+  "amc-select-matches": () => {
+    const query = S.amcSearch.trim().toLowerCase();
+    const visible = S.amcs.filter((a) => a.amc_name.toLowerCase().includes(query)).map((a) => a.amc_code);
+    setSelectedAmcs([...new Set([...S.selectedAmcCodes, ...visible])]);
+  },
+  "amc-clear": () => setSelectedAmcs([]),
+  "fetch-schemes": () => { S.flash = null; api(fetchBuilderSchemes); },
+  "scheme-search": (el) => { S.schemeSearch = el.value; },
+  "prioritised-only": (el) => { S.prioritisedOnly = el.checked; },
+  "toggle-group": (el) => {
+    const code = Number(el.dataset.code);
+    S.collapsed = S.collapsed.includes(code) ? S.collapsed.filter((c) => c !== code) : [...S.collapsed, code];
+  },
+  "set-priority": (el) => {
+    const p = Number(el.value) || null;
+    const next = { ...S.priorities };
+    if (p) next[el.dataset.code] = p;
+    else delete next[el.dataset.code];
+    S.priorities = next;
+  },
+  find: (el) => {
+    const code = Number(el.dataset.code);
+    const group = S.amcGroups.find((g) => g.schemes.some((s) => s.schemecode === code));
+    S.schemeSearch = "";
+    S.prioritisedOnly = false;
+    S.collapsed = S.collapsed.filter((c) => c !== group.amcCode);
+    S.flash = code;
+    setTimeout(() => document.getElementById(`scheme-${code}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    setTimeout(() => { if (S.flash === code) { S.flash = null; render(); } }, 1600);
+  },
+  reset: () => { S.priorities = {}; },
+  "set-reason": (el) => { S.prefs = { ...S.prefs, [el.dataset.code]: { ...S.prefs[el.dataset.code], reason: el.value } }; },
+  "set-sips": (el) => { S.prefs = { ...S.prefs, [el.dataset.code]: { ...S.prefs[el.dataset.code], sips: el.value } }; },
+  save: saveBuilder,
+  page: (el) => { S.pageNo += Number(el.dataset.value); window.scrollTo(0, 0); },
+  "move-open": (el) => { S.move = { id: el.dataset.id, code: Number(el.dataset.code) }; },
+  "move-cancel": () => { S.move = null; },
+  "move-confirm": () => api(moveScheme),
+  "res-open": (el) => { S.resMove = { to: "satellite", amcCode: Number(el.dataset.code), assetType: "", classCode: "", schemeCode: "", priority: "" }; },
+  "res-cancel": () => { S.resMove = null; },
+  "switch-open": (el) => { S.open = Number(el.dataset.code); },
+  "switch-close": () => { S.open = null; S.confirm = null; },
+  "switch-set": (el) => { S.confirm = Number(el.value); },
+  "switch-cancel": () => { S.confirm = null; },
+  "switch-confirm": () => api(setSwitchTarget),
+  "amc-edit-open": () => { S.amcEdit = { confirm: null }; },
+  "amc-edit-close": () => { S.amcEdit = null; },
+  "amc-remove": (el) => { S.amcEdit.confirm = Number(el.dataset.code); },
+  "amc-remove-cancel": () => { S.amcEdit.confirm = null; },
+  "amc-remove-confirm": () => api(removeAmc),
+  "res-to": (el) => {
+    // Priorities differ (Core P1, P3 … / Satellite P2, P4 …), so pick the new last slot again.
+    const slots = S.resMove.classCode ? slotsFor(el.value, S.resMove.classCode) : [];
+    S.resMove = { ...S.resMove, to: el.value, priority: slots.length ? String(slots[slots.length - 1]) : "" };
+  },
+  "res-asset": (el) => { S.resMove = { ...S.resMove, assetType: el.value, classCode: "", schemeCode: "", priority: "" }; },
+  "res-category": (el) => {
+    // Default priority: the new last slot of that category's portfolio.
+    const slots = slotsFor(S.resMove.to, el.value);
+    S.resMove = { ...S.resMove, classCode: el.value, schemeCode: "", priority: el.value ? String(slots[slots.length - 1]) : "" };
+  },
+  "res-scheme": (el) => { S.resMove = { ...S.resMove, schemeCode: el.value }; },
+  "res-priority": (el) => { S.resMove = { ...S.resMove, priority: el.value }; },
+  "res-confirm": () => api(moveResidual),
+  "toggle-row": (el) => { S.open = { ...S.open, [el.dataset.id]: !S.open[el.dataset.id] }; },
+  edit: (el) => {
+    const k = KINDS[S.kind];
+    const saved = STORE[S.kind].find((p) => p._id === el.dataset.id);
+    navigate(k.editPath, { portfolio: saved });
+  },
+};
+
+function handle(event) {
+  const el = event.target.closest("[data-action]");
+  if (!el || el.disabled) return;
+  const isField = ["INPUT", "SELECT"].includes(el.tagName);
+  // Fields act on change/input; buttons act on click.
+  if (isField === (event.type === "click")) return;
+  ACTIONS[el.dataset.action](el);
+  render();
+}
+
+document.addEventListener("click", handle);
+// Text boxes update as you type; everything else on change.
+const isTextBox = (el) => el.type === "search" || el.type === "text";
+document.addEventListener("change", (e) => { if (!isTextBox(e.target)) handle(e); });
+document.addEventListener("input", (e) => { if (isTextBox(e.target)) handle(e); });
+window.addEventListener("hashchange", onRoute);
+onRoute();
+</script>
+</body>
+</html>
