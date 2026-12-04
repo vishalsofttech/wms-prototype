@@ -56,7 +56,11 @@ a { color: #1e3d73; text-decoration: none; }
   body.toggle-sidebar .sidebar { left: 0; }
 }
 
-.page-header { margin: 0 0 1.5rem 0; }
+/* The title row and its create button stay in place below the top bar while the page scrolls. It spans
+   the content width (cancelling #main's side padding) so content scrolls under it, not beside it. */
+.page-header { position: sticky; top: 67px; z-index: 900; margin: -12px -30px 1.25rem !important; padding: 12px 30px 12px 38px; background: #f0f4f9; }
+.page-header.stuck { box-shadow: 0 6px 12px -8px rgba(1, 41, 112, 0.25); }
+@media (max-width: 1199px) { .page-header { margin: -12px -20px 1.25rem !important; padding: 12px 20px 12px 28px; } }
 .page-title { color: #343a40; font-size: 1.125rem; margin-bottom: 0; font-weight: 500; }
 .page-title-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; box-shadow: 0 3px 8.3px 0.7px rgb(163 93 255 / 35%); }
 .bg-gradient-primary { background: linear-gradient(to right, #3f51b5, #9a55ff) !important; }
@@ -79,6 +83,9 @@ a { color: #1e3d73; text-decoration: none; }
 .cp-amc-name { min-width: 0; overflow: hidden; color: var(--cp-navy); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .cp-fetch-btn { display: inline-flex; align-items: center; padding: 8px 24px; border-color: var(--cp-primary); background: var(--cp-primary); }
 .cp-amc-logo.sm { width: 24px; height: 24px; border-radius: 6px; font-size: 10px; }
+/* The real AMC icon sits over the initials; if it fails to load it is removed and the initials show. */
+.cp-amc-logo { position: relative; overflow: hidden; }
+.cp-amc-logo img { position: absolute; inset: 0; width: 100%; height: 100%; padding: 3px; border: 1px solid #e3e8f4; border-radius: inherit; background: #fff; object-fit: contain; }
 .cp-tag { padding: 2px 8px; border-radius: 20px; background: var(--cp-primary-soft); color: var(--cp-primary); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .cp-min-w-0 { min-width: 0; }
 .cp-table-wrap { max-height: 620px; overflow: auto; border: 1px solid var(--cp-border); border-radius: 8px; }
@@ -91,7 +98,7 @@ a { color: #1e3d73; text-decoration: none; }
 .cp-prio.set { border-color: var(--cp-primary); background-color: var(--cp-primary-soft); color: var(--cp-primary); }
 .cp-flash td { animation: cp-flash 1.6s ease; }
 @keyframes cp-flash { 0%, 60% { background: #fff3c4; } 100% { background: transparent; } }
-.cp-slots { position: sticky; top: 80px; padding: 1rem; border: 1px solid var(--cp-border); border-radius: 10px; }
+.cp-slots { position: sticky; top: 150px; padding: 1rem; border: 1px solid var(--cp-border); border-radius: 10px; }
 .cp-slots-title { margin: 0; color: var(--cp-navy); font-size: 16px; font-weight: 600; }
 .cp-slot { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 8px; padding: 10px 12px; border: 1px dashed var(--cp-border); border-radius: 8px; background: #fff; }
 .cp-slot.filled { border: 1px solid #b9c2fa; background: var(--cp-primary-soft); transition: border-color .15s ease; }
@@ -134,6 +141,21 @@ button.cp-row-head:hover { background: #f6f8ff; }
 .cp-modal { position: fixed; inset: 0; z-index: 1900; display: grid; place-items: center; padding: 16px; background: rgba(1, 41, 112, 0.35); }
 .cp-modal-box { width: 100%; max-width: 400px; padding: 1rem; border-radius: 10px; background: #fff; box-shadow: 0 10px 40px rgba(1, 41, 112, 0.2); }
 .cp-modal-wide { max-width: 640px; }
+.cp-modal-box .cp-modal-scroll { max-height: 70vh; overflow: auto; }
+.cp-dot { display: inline-block; flex-shrink: 0; width: 9px; height: 9px; border-radius: 50%; }
+.cp-needed { display: inline-block; padding: 2px 10px; border-radius: 20px; background: #fff3cd; color: #946200; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.cp-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.cp-sort i { color: #b8c2d6; font-size: 11px; }
+.cp-sort.on i { color: var(--cp-primary); }
+.cp-range { position: relative; display: block; flex: 1; min-width: 120px; height: 6px; border-radius: 3px; background: #eef1f7; }
+.cp-range span { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--cp-primary); }
+.cp-q-title { margin: 0; color: var(--cp-navy); font-size: 16px; font-weight: 600; }
+.cp-q-num { display: grid; flex-shrink: 0; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--cp-primary-soft); color: var(--cp-primary); font-size: 13px; font-weight: 700; }
+.cp-icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--cp-border); border-radius: 8px; background: #fff; color: var(--cp-primary); font-size: 12px; }
+.cp-icon-btn:hover { border-color: var(--cp-primary); background: var(--cp-primary-soft); }
+.cp-icon-btn.danger { color: #dc3545; }
+.cp-icon-btn.danger:hover { border-color: #dc3545; background: #fdecee; }
+.cp-icon-btn:disabled, .cp-icon-btn:disabled:hover { border-color: var(--cp-border); background: #fff; opacity: 0.4; cursor: not-allowed; }
 .cp-pane-backdrop { position: fixed; inset: 0; z-index: 1800; background: rgba(1, 41, 112, 0.25); }
 .cp-pane { position: fixed; top: 0; right: 0; bottom: 0; z-index: 1810; display: flex; flex-direction: column; width: min(520px, 100%); background: #fff; box-shadow: -10px 0 40px rgba(1, 41, 112, 0.15); }
 .cp-pane-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--cp-border); }
@@ -142,6 +164,17 @@ button.cp-row-head:hover { background: #f6f8ff; }
 .cp-amc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; max-height: 60vh; overflow: auto; }
 .cp-amc-tile { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--cp-border); border-radius: 8px; }
 .cp-modal-box h6 { color: var(--cp-navy); font-weight: 600; }
+.rh-table th, .rh-table td { min-width: 140px; }
+.rh-table th:first-child, .rh-table td:first-child { position: sticky; left: 0; z-index: 2; min-width: 90px; background: #f8faff; color: var(--cp-navy); font-weight: 700; }
+.rh-table thead th small { display: block; color: var(--cp-muted); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.rh-cell { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--rh-line, var(--cp-border)); border-left-width: 4px; border-radius: 8px; background: var(--rh-bg, #fff); color: var(--cp-navy); font-size: 13px; font-weight: 600; text-align: left; }
+.rh-cell small { display: block; color: var(--cp-muted); font-size: 11px; font-weight: 500; }
+.rh-cell:hover { box-shadow: 0 0 0 3px var(--cp-primary-soft); }
+.rh-cell.on { outline: 2px solid var(--cp-primary); }
+.rh-cell.empty { border-style: dashed; color: var(--cp-muted); }
+.cp-modal-xl { max-width: 1140px; }
+.cp-modal-xl .cp-modal-scroll { overflow-x: hidden; }
+.rh-slots th { color: var(--cp-muted); font-size: 12px; font-weight: 600; }
 
 /* ================= Prototype only ================= */
 .proto-banner { display: flex; align-items: center; gap: 10px; margin-bottom: 1.25rem; padding: 10px 16px; border: 1px solid #fde68a; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 13px; }
@@ -176,6 +209,18 @@ button.cp-row-head:hover { background: #f6f8ff; }
         </li>
       </ul>
     </li>
+    <li>
+      <button type="button" class="navc" onclick="this.parentElement.classList.toggle('collapsed')">
+        <span class="menu-icon"><i class="fas fa-user-shield"></i></span><span class="main-sidenav">Risk Profiling</span><i class="fas fa-chevron-up"></i>
+      </button>
+      <ul class="nav-content" id="risk-nav"></ul>
+    </li>
+    <li>
+      <button type="button" class="navc" onclick="this.parentElement.classList.toggle('collapsed')">
+        <span class="menu-icon"><i class="fas fa-shopping-basket"></i></span><span class="main-sidenav">Product Basket</span><i class="fas fa-chevron-up"></i>
+      </button>
+      <ul class="nav-content" id="product-nav"></ul>
+    </li>
   </ul>
 </aside>
 
@@ -209,10 +254,13 @@ const CATEGORIES = {
   Equity: [
     cat(1, "Large Cap Fund"), cat(2, "Mid Cap Fund"), cat(3, "Small Cap Fund"), cat(4, "Flexi Cap Fund"),
     cat(5, "ELSS"), cat(6, "Contra"), cat(32, "Sector Funds", "Auto"), cat(33, "Sector Funds", "Banking"),
-    cat(34, "Sector Funds", "Technology"),
+    cat(34, "Sector Funds", "Technology"), cat(7, "Large & Mid Cap Fund"), cat(8, "Multi Cap Fund"), cat(9, "Dividend Yield Fund"),
   ],
   Debt: [cat(10, "Liquid Fund"), cat(11, "Corporate Bond Fund"), cat(12, "Short Duration Fund"), cat(13, "Gilt Fund")],
-  Hybrid: [cat(20, "Aggressive Hybrid Fund"), cat(21, "Balanced Advantage Fund"), cat(22, "Multi Asset Allocation")],
+  Hybrid: [
+    cat(20, "Aggressive Hybrid Fund"), cat(21, "Balanced Advantage Fund"), cat(22, "Multi Asset Allocation"),
+    cat(23, "Arbitrage Fund"), cat(24, "Equity Savings Fund"),
+  ],
   Commodity: [cat(40, "Gold Fund"), cat(41, "Silver Fund")],
 };
 const ALL_CATEGORIES = Object.values(CATEGORIES).flat();
@@ -330,9 +378,10 @@ function seedPortfolio(kind, classCode, amcCount) {
   return { _id: nextId(), ...buildBody({ category: category.category, classCode, amcGroups: groups, priorities, prefs }) };
 }
 
-[[1, 4], [2, 5], [3, 3], [4, 6], [5, 4], [6, 3], [32, 4], [33, 3], [10, 4], [11, 3], [20, 5], [21, 4]]
+[[1, 4], [2, 5], [3, 3], [4, 6], [5, 4], [6, 3], [32, 4], [33, 3], [10, 4], [11, 3], [20, 5], [21, 4],
+  [7, 4], [8, 3], [9, 3], [22, 3], [23, 4], [24, 4]]
   .forEach(([c, n]) => STORE.core.push(seedPortfolio("core", c, n)));
-[[34, 3], [3, 2], [22, 2], [40, 2]].forEach(([c, n]) => STORE.satellite.push(seedPortfolio("satellite", c, n)));
+[[34, 3], [3, 2], [22, 2], [40, 2], [24, 2]].forEach(([c, n]) => STORE.satellite.push(seedPortfolio("satellite", c, n)));
 /* =====================================================================
    Loader, toast, routing
    ===================================================================== */
@@ -372,9 +421,15 @@ function onRoute() {
   document.body.classList.remove("toggle-sidebar");
 
   const kind = Object.keys(KINDS).find((k) => [KINDS[k].path, KINDS[k].editPath, KINDS[k].listPath].includes(path));
-  if (!kind && path !== SWITCH_PATH) return navigate(KINDS.core.listPath);
+  if (!kind && ![SWITCH_PATH, RISK_TYPES_PATH, QUESTIONNAIRE_PATH, RISK_HORIZON_PATH].includes(path)) return navigate(KINDS.core.listPath);
 
-  if (path === SWITCH_PATH) {
+  if (path === RISK_HORIZON_PATH) {
+    S = { page: "risk-horizon", cell: null };
+  } else if (path === RISK_TYPES_PATH) {
+    S = { page: "risk-types", typeForm: null, del: null, sort: { key: "from", dir: 1 } };
+  } else if (path === QUESTIONNAIRE_PATH) {
+    S = { page: "questionnaire", qForm: null, del: null };
+  } else if (path === SWITCH_PATH) {
     S = { page: "switch", open: null, confirm: null };
   } else if (kind === "residual") {
     S = { page: "residual-list", kind, resMove: null, amcEdit: null };
@@ -384,10 +439,13 @@ function onRoute() {
     startBuilder(kind, state?.portfolio);
   }
 
-  document.getElementById("research-nav").innerHTML = NAV.map(([to, icon, label, alsoActive = []]) => {
+  const navHtml = (items) => items.map(([to, icon, label, alsoActive = []]) => {
     const active = path === to || path.startsWith(to + "/") || alsoActive.includes(path);
     return `<li class="ps-2"><a href="#${to}" class="${active ? "active" : ""}"><span class="menu-icon"><i class="fas ${icon}"></i></span><span class="ps-2">${label}</span></a></li>`;
   }).join("");
+  document.getElementById("research-nav").innerHTML = navHtml(NAV);
+  document.getElementById("risk-nav").innerHTML = navHtml(RISK_NAV);
+  document.getElementById("product-nav").innerHTML = navHtml(PRODUCT_NAV);
   render();
 }
 
@@ -403,7 +461,20 @@ const pageHeader = (icon, title, right = "") => `
       <span class="page-title-icon bg-gradient-primary text-white me-2 rounded-circle"><i class="fas ${icon}"></i></span>${title}
     </h3>${right}
   </div>`;
-const logo = (code, name, sm = true) => `<span class="cp-amc-logo ${sm ? "sm" : ""}" style="background:${amcColor(code)}">${amcInitials(name)}</span>`;
+// Official website of each AMC; its site icon stands in for the AMC logo in this prototype.
+const AMC_DOMAINS = {
+  "SBI MF": "sbimf.com", "HDFC MF": "hdfcfund.com", "ICICI Prudential MF": "www.icicipruamc.com", "Nippon India MF": "mf.nipponindiaim.com",
+  "Kotak Mahindra MF": "kotakmf.com", "Aditya Birla SL MF": "mutualfund.adityabirlacapital.com", "Axis MF": "axismf.com", "UTI MF": "utimf.com",
+  "Mirae Asset MF": "miraeassetmf.co.in", "DSP MF": "dspim.com", "Tata MF": "tatamutualfund.com", "Franklin Templeton MF": "franklintempletonindia.com",
+  "Motilal Oswal MF": "motilaloswalmf.com", "Parag Parikh MF": "amc.ppfas.com", "Quant MF": "quantmutual.com", "Bandhan MF": "bandhanmutual.com",
+  "Canara Robeco MF": "canararobeco.com", "Edelweiss MF": "edelweissmf.com", "Invesco India MF": "invescomutualfund.com", "PGIM India MF": "www.pgimindiamf.com",
+  "Sundaram MF": "sundaramfinance.in", "WhiteOak Capital MF": "www.whiteoakindia.com",
+};
+const amcIconUrl = (name) => AMC_DOMAINS[name] && `https://www.google.com/s2/favicons?domain=${AMC_DOMAINS[name]}&sz=64`;
+
+// AMC and scheme icon: the AMC's real icon over coloured initials, which show if the icon doesn't load.
+const logo = (code, name, sm = true, title = "") => `<span class="cp-amc-logo ${sm ? "sm" : ""}" style="background:${amcColor(code)}" ${title ? `title="${esc(title)}"` : ""}>${amcInitials(name)}${
+  amcIconUrl(name) ? `<img src="${amcIconUrl(name)}" alt="" loading="lazy" onerror="this.remove()" />` : ""}</span>`;
 
 const assetTypeStep = (num) => card(
   stepHead(num, "Choose an asset type", "We'll fetch the categories of this asset type.") +
@@ -672,7 +743,7 @@ function portfolioRow(p, isNew, newLabel) {
           <span class="d-block text-muted small">${hasRanks ? `${ranked.length} ranked · ` : ""}${schemes.length} ${schemes.length === 1 ? "scheme" : "schemes"}</span>
         </span>
         <span class="cp-avatars d-none d-md-flex">
-          ${previewAmcs.slice(0, 5).map((s) => `<span class="cp-amc-logo sm" title="${hasRanks ? `P${s.priority} · ` : ""}${esc(s.amcName)}" style="background:${amcColor(s.amcCode)}">${amcInitials(s.amcName)}</span>`).join("")}
+          ${previewAmcs.slice(0, 5).map((s) => logo(s.amcCode, s.amcName, true, `${hasRanks ? `P${s.priority} · ` : ""}${s.amcName}`)).join("")}
           ${previewAmcs.length > 5 ? `<span class="cp-avatar-more">+${previewAmcs.length - 5}</span>` : ""}
         </span>
         <i class="fas fa-chevron-down cp-row-chevron"></i>
@@ -996,6 +1067,479 @@ function setSwitchTarget() {
 }
 
 /* =====================================================================
+   Risk Profiling: risk profile types (score ranges) and the questionnaire
+   ===================================================================== */
+const RISK_TYPES_PATH = "/risk-profiling/types";
+const QUESTIONNAIRE_PATH = "/risk-profiling/questionnaire";
+const RISK_NAV = [
+  [RISK_TYPES_PATH, "fa-tachometer-alt", "Risk Profile Types"],
+  [QUESTIONNAIRE_PATH, "fa-clipboard-list", "Risk Profile Questionnaire"],
+];
+
+STORE.riskTypes = [
+  ["L", "Low Risk", "Safety first", "You prefer keeping your money safe over chasing higher returns.", 20, 30, "Low", 1204],
+  ["LM", "Low to Moderate", "Steady grower", "You accept small ups and downs for returns a little better than deposits.", 31, 40, "Low to Moderate", 3880],
+  ["M", "Moderate", "Balanced grower", "You want a balance of safety and growth, and can ride out short dips.", 41, 50, "Moderate", 6512],
+  ["MH", "Moderately High", "Growth seeker", "You aim for growth and are comfortable with noticeable swings along the way.", 51, 60, "Moderately High", 5097],
+  ["H", "High Risk", "Bold grower", "You invest for the long term and can stay calm through sharp falls.", 61, 80, "High", 4316],
+  ["VH", "Very High Risk", "", "", 81, 100, "Very High", 2021],
+].map(([code, name, appName, appDescription, from, to, maxRisk, clients]) => ({ _id: nextId(), code, name, appName, appDescription, from, to, maxRisk, clients }));
+
+const QUESTION_TYPES = ["Single choice", "Multi choice"];
+// How a multi-choice answer scores when the client picks several options.
+const MULTI_RULES = ["Lowest points count", "Highest points count", "Sum, up to the max"];
+// Capacity: how much risk the client can afford. Tolerance: how much risk they are willing to take.
+const DIMENSIONS = ["Capacity", "Tolerance"];
+
+// Seeded from the sheet: the client sees the same wording as the internal label until someone rewrites it.
+const seedQuestion = (text, dimension, options) => ({
+  _id: nextId(), text, label: text, type: "Single choice", multiRule: MULTI_RULES[0], dimension,
+  options: options.map(([label, weightage]) => ({ label, weightage })),
+});
+STORE.questions = [
+  seedQuestion("Existing Loans & Liabilities", "Capacity", [["None", 10], ["Home Loan", 8], ["Car Loan", 5], ["Personal/Credit Cards/Others", 0]]),
+  seedQuestion("Investment Objective", "Tolerance", [["Parking Short Term Surplus", 3], ["Seeking returns better than FD Only", 5], ["Balanced - Protection + Growth", 8], ["Long Term Wealth Build", 10]]),
+  seedQuestion("If Market Falls by 20% what will you do with your investments", "Tolerance", [["Sale", 3], ["Partial Sale", 5], ["Hold", 8], ["Buy", 10]]),
+  seedQuestion("Stability of Income", "Capacity", [["Irregular/Seasonal", 3], ["Stable", 5], ["Stable + Irregular Growth", 8], ["Stable + Regular Growth", 10]]),
+  seedQuestion("Age", "Capacity", [["Less than 40", 10], ["40-50", 8], ["50-60", 5], ["Above 60", 3]]),
+  seedQuestion("Emergency Corpus", "Capacity", []),
+];
+
+// "" or not a number → null, so empty fields are caught by validation.
+const num = (v) => (String(v ?? "").trim() === "" || isNaN(v) ? null : Number(v));
+const modalButtons = (cancel, save, disabled) => `<div class="d-flex justify-content-end gap-2 mt-3">
+  <button type="button" class="btn btn-sm btn-light" data-action="${cancel}">Cancel</button>
+  <button type="button" class="btn btn-sm btn-primary" data-action="${save}" ${disabled ? "disabled" : ""}>Save</button></div>`;
+const textField = (id, action, field, label, value, numeric = false, extra = "") => `<div class="mb-2 ${extra}">
+  <label class="cp-field-label" for="${id}">${label}</label>
+  <input id="${id}" type="text" ${numeric ? 'inputmode="numeric"' : ""} class="form-control form-control-sm" data-action="${action}" data-field="${field}" value="${esc(value)}" /></div>`;
+
+/* ---------- Risk Profile Types ---------- */
+// Highest product risk a profile may hold, lowest first, with its dot colour.
+const PRODUCT_RISKS = [
+  ["Low", "#198754"], ["Low to Moderate", "#7cb518"], ["Moderate", "#d39e00"],
+  ["Moderately High", "#f07b1d"], ["High", "#dc3545"], ["Very High", "#8b1e1e"],
+];
+const riskDot = (level) => `<span class="d-inline-flex align-items-center gap-2 text-nowrap"><span class="cp-dot" style="background:${(PRODUCT_RISKS.find(([l]) => l === level) || [])[1] || "#ccc"}"></span>${esc(level)}</span>`;
+
+const RISK_COLUMNS = [
+  ["code", "Code"], ["name", "Research name"], ["appName", "App name"], ["from", "Score band"],
+  ["maxRisk", "Max product risk"], ["clients", "Clients today"],
+];
+
+function typeError(f) {
+  const from = num(f.from);
+  const to = num(f.to);
+  const others = STORE.riskTypes.filter((t) => t._id !== f._id);
+  const code = f.code.trim().toUpperCase();
+  const name = f.name.trim();
+  if (!code) return "Enter a code.";
+  if (others.some((t) => t.code === code)) return "This code is already used.";
+  if (!name) return "Enter the research name.";
+  if (others.some((t) => t.name.toLowerCase() === name.toLowerCase())) return "This research name is already used.";
+  if (from === null || to === null || from < 0 || to > 100) return "The score band must be numbers from 0 to 100.";
+  if (from > to) return "The score band must start below where it ends.";
+  const clash = others.find((t) => from <= t.to && to >= t.from);
+  if (clash) return `The score band overlaps ${clash.name} (${clash.from}–${clash.to}).`;
+  if (!f.maxRisk) return "Choose the max product risk.";
+  return "";
+}
+
+// Scores between two risk profiles that neither covers, e.g. ["41–45"].
+function rangeGaps(types) {
+  const sorted = [...types].sort((a, b) => a.from - b.from);
+  return sorted.slice(1).flatMap((t, i) => (t.from > sorted[i].to + 1 ? [`${sorted[i].to + 1}–${t.from - 1}`] : []));
+}
+
+function renderRiskTypes() {
+  const { key, dir } = S.sort;
+  const types = [...STORE.riskTypes].sort((a, b) => {
+    const x = a[key] ?? "";
+    const y = b[key] ?? "";
+    return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * dir;
+  });
+  const gaps = rangeGaps(types);
+  let html = pageHeader("fa-tachometer-alt", "Risk Profile Types",
+    `<button type="button" class="btn btn-primary cp-fetch-btn" data-action="rt-add"><i class="fas fa-plus me-2"></i>Add risk profile</button>`);
+  html += `<p class="text-muted small mb-3">Each risk profile covers a band of the questionnaire score (0–100). Bands can't overlap.</p>`;
+  if (types.length && gaps.length) html += `<div class="alert alert-warning small py-2"><i class="fas fa-exclamation-triangle me-1"></i>No risk profile covers the scores ${gaps.join(", ")}.</div>`;
+  if (!types.length) return html + card(`<div class="cp-empty">No risk profiles yet.</div>`);
+
+  const head = RISK_COLUMNS.map(([k, label]) => `<th class="text-nowrap"><button type="button" class="cp-sort ${k === key ? "on" : ""}" data-action="rt-sort" data-key="${k}">
+    ${label}<i class="fas fa-${k === key ? (dir > 0 ? "sort-up" : "sort-down") : "sort"} ms-1"></i></button></th>`).join("");
+  const rows = types.map((t) => `<tr>
+    <td class="fw-bold">${esc(t.code)}</td>
+    <td class="text-nowrap">${esc(t.name)}</td>
+    <td style="max-width:280px">${t.appName ? esc(t.appName) : `<span class="cp-needed">Name needed</span>`}
+      <span class="d-block text-muted cp-xs text-truncate" title="${esc(t.appDescription)}">${t.appDescription ? esc(t.appDescription) : "No description in app yet"}</span></td>
+    <td class="text-nowrap">${t.from} – ${t.to}</td>
+    <td>${riskDot(t.maxRisk)}</td>
+    <td>${t.clients.toLocaleString("en-IN")}</td>
+    <td class="text-end text-nowrap">
+      <button type="button" class="cp-icon-btn" title="Edit" data-action="rt-edit" data-id="${t._id}"><i class="fas fa-pen"></i></button>
+      <button type="button" class="cp-icon-btn danger ms-1" title="Delete" data-action="del-open" data-kind="riskTypes" data-id="${t._id}"><i class="fas fa-trash-alt"></i></button></td></tr>`).join("");
+  return html + `<div class="cp-list"><div class="table-responsive"><table class="table cp-table align-middle mb-0">
+    <thead><tr>${head}<th style="width:90px"></th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <p class="text-muted small mt-3 mb-0">Showing ${types.length} ${types.length === 1 ? "risk profile" : "risk profiles"}</p>`;
+}
+
+function riskTypeDialog() {
+  const f = S.typeForm;
+  const error = typeError(f);
+  return `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
+    <h6 class="mb-3">${f._id ? "Edit risk profile" : "Add risk profile"}</h6>
+    <div class="row g-2">
+      ${textField("rt-code", "rt-field", "code", "Code", f.code, false, "col-4")}
+      ${textField("rt-name", "rt-field", "name", "Research name", f.name, false, "col-8")}
+    </div>
+    ${textField("rt-app", "rt-field", "appName", "App name (shown to clients, optional)", f.appName)}
+    <div class="mb-2"><label class="cp-field-label" for="rt-desc">Description in app (optional)</label>
+      <textarea id="rt-desc" rows="2" class="form-control form-control-sm" placeholder="What this risk profile means for the client" data-action="rt-field" data-field="appDescription">${esc(f.appDescription)}</textarea></div>
+    <div class="row g-2">
+      ${textField("rt-from", "rt-field", "from", "Score band from", f.from, true, "col-6")}
+      ${textField("rt-to", "rt-field", "to", "Score band to", f.to, true, "col-6")}
+    </div>
+    <div class="mb-2"><label class="cp-field-label" for="rt-risk">Max product risk</label>
+      <select id="rt-risk" class="form-select form-select-sm" data-action="rt-field" data-field="maxRisk">
+        <option value="">Select risk</option>
+        ${PRODUCT_RISKS.map(([l]) => `<option ${f.maxRisk === l ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    ${f._id ? `<p class="small text-muted mb-0">Clients today: <strong>${f.clients.toLocaleString("en-IN")}</strong></p>` : ""}
+    ${f.dirty && error ? `<p class="small text-danger mb-0 mt-1">${esc(error)}</p>` : ""}
+    ${modalButtons("rt-cancel", "rt-save", Boolean(error))}</div></div>`;
+}
+
+function saveRiskType() {
+  const f = S.typeForm;
+  const body = {
+    code: f.code.trim().toUpperCase(), name: f.name.trim(), appName: f.appName.trim(), appDescription: f.appDescription.trim(),
+    from: num(f.from), to: num(f.to), maxRisk: f.maxRisk,
+  };
+  if (f._id) Object.assign(STORE.riskTypes.find((t) => t._id === f._id), body);
+  else STORE.riskTypes.push({ _id: nextId(), ...body, clients: 0 });
+  S.typeForm = null;
+  toast(f._id ? "Risk profile updated" : "Risk profile added");
+}
+
+/* ---------- Risk Profile Questionnaire ---------- */
+const maxWeight = (q) => (q.options.length ? Math.max(...q.options.map((o) => o.weightage)) : 0);
+
+function questionError(f) {
+  if (!f.text.trim()) return "Enter the question shown to the client.";
+  if (!f.label.trim()) return "Enter the internal label.";
+  if (!f.dimension) return "Choose a dimension.";
+  if (f.options.length < 2) return "Add at least two options.";
+  if (f.options.some((o) => !o.label.trim())) return "Every option needs a label.";
+  if (f.options.some((o) => num(o.weightage) === null || num(o.weightage) < 0)) return "Every option needs points of 0 or more.";
+  return "";
+}
+
+function renderQuestionnaire() {
+  const questions = STORE.questions;
+  const maxScore = questions.reduce((sum, q) => sum + maxWeight(q), 0);
+  let html = pageHeader("fa-clipboard-list", "Risk Profile Questionnaire",
+    `<button type="button" class="btn btn-primary cp-fetch-btn" data-action="q-add"><i class="fas fa-plus me-2"></i>Add question</button>`);
+  html += `<div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+    <span class="text-muted small">Each answer adds its points to the score.</span>
+    <span class="cp-tag">${questions.length} questions · maximum score ${maxScore}</span></div>`;
+  if (!questions.length) return html + card(`<div class="cp-empty">No questions yet.</div>`);
+  return html + questions.map((q, i) => card(`
+    <div class="d-flex align-items-start gap-3 ${q.options.length ? "mb-3" : "mb-2"}">
+      <span class="cp-q-num">Q${i + 1}</span>
+      <div class="cp-min-w-0 flex-grow-1">
+        <div class="d-flex flex-wrap align-items-center gap-2"><h2 class="cp-q-title">${esc(q.text)}</h2>
+          <span class="cp-tag">${esc(q.dimension)}</span>
+          <span class="cp-chip">${esc(q.type)}${q.type === "Multi choice" ? ` · ${esc(q.multiRule)}` : ""}</span></div>
+        <p class="text-muted small mb-0 mt-1">${q.label !== q.text ? `Internal label: ${esc(q.label)} · ` : ""}${q.options.length} options · highest points ${maxWeight(q)}</p>
+      </div>
+      <span class="text-nowrap">
+        <button type="button" class="cp-icon-btn" title="Edit question" data-action="q-edit" data-id="${q._id}"><i class="fas fa-pen"></i></button>
+        <button type="button" class="cp-icon-btn danger ms-1" title="Delete question" data-action="del-open" data-kind="questions" data-id="${q._id}"><i class="fas fa-trash-alt"></i></button></span>
+    </div>
+    ${q.options.length ? `<div class="cp-table-wrap"><table class="table cp-table align-middle mb-0">
+      <thead><tr><th>Option</th><th style="width:130px">Points</th></tr></thead>
+      <tbody>${q.options.map((o) => `<tr><td>${esc(o.label)}</td><td>${o.weightage}</td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="cp-empty py-3">No options yet. Edit the question to add them.</div>`}`)).join("");
+}
+
+// One select of the question form. "If several picked" is disabled for single-choice questions.
+const questionSelect = (id, field, label, value, options, disabled = false, placeholder = "") => `<div class="col-md-4">
+  <label class="cp-field-label" for="${id}">${label}</label>
+  <select id="${id}" class="form-select form-select-sm" data-action="q-field" data-field="${field}" ${disabled ? 'disabled title="Only for multi-choice questions"' : ""}>
+    ${placeholder ? `<option value="">${placeholder}</option>` : ""}
+    ${options.map((o) => `<option ${o === value ? "selected" : ""}>${o}</option>`).join("")}</select></div>`;
+
+function questionDialog() {
+  const f = S.qForm;
+  const error = questionError(f);
+  return `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
+    <h6 class="mb-3">${f._id ? "Edit question" : "Add question"}</h6>
+    <div class="cp-modal-scroll">
+      ${textField("q-text", "q-field", "text", "Question shown to the client", f.text)}
+      ${textField("q-label", "q-field", "label", "Internal label (from the sheet)", f.label)}
+      <div class="row g-2 mb-2">
+        ${questionSelect("q-type", "type", "Type", f.type, QUESTION_TYPES)}
+        ${questionSelect("q-rule", "multiRule", "If several picked", f.multiRule, MULTI_RULES, f.type !== "Multi choice")}
+        ${questionSelect("q-dim", "dimension", "Dimension", f.dimension, DIMENSIONS, false, "Select dimension")}
+      </div>
+      <div class="d-flex gap-2 cp-field-label mt-2 mb-1"><span class="flex-grow-1">Option</span><span style="width:110px">Points</span><span style="width:30px"></span></div>
+      ${f.options.map((o, i) => `<div class="d-flex align-items-center gap-2 mb-2">
+        <input id="opt-label-${i}" type="text" class="form-control form-control-sm" placeholder="Option" data-action="q-opt-field" data-index="${i}" data-field="label" value="${esc(o.label)}" />
+        <input id="opt-weight-${i}" type="text" inputmode="numeric" class="form-control form-control-sm" style="width:110px" placeholder="Points" data-action="q-opt-field" data-index="${i}" data-field="weightage" value="${esc(o.weightage)}" />
+        <button type="button" class="cp-icon-btn danger flex-shrink-0" title="Remove option" data-action="q-opt-remove" data-index="${i}"><i class="fas fa-times"></i></button></div>`).join("")}
+      <button type="button" class="btn btn-sm btn-outline-primary" data-action="q-opt-add"><i class="fas fa-plus me-1"></i>Add option</button>
+    </div>
+    ${f.dirty && error ? `<p class="small text-danger mb-0 mt-2">${esc(error)}</p>` : ""}
+    ${modalButtons("q-cancel", "q-save", Boolean(error))}</div></div>`;
+}
+
+function saveQuestion() {
+  const f = S.qForm;
+  const body = {
+    text: f.text.trim(), label: f.label.trim(), type: f.type, multiRule: f.multiRule, dimension: f.dimension,
+    options: f.options.map((o) => ({ label: o.label.trim(), weightage: num(o.weightage) })),
+  };
+  if (f._id) Object.assign(STORE.questions.find((q) => q._id === f._id), body);
+  else STORE.questions.push({ _id: nextId(), ...body });
+  S.qForm = null;
+  toast(f._id ? "Question updated" : "Question added");
+}
+
+/* =====================================================================
+   Product Basket: which basket of funds each risk profile gets for each horizon
+   ===================================================================== */
+const RISK_HORIZON_PATH = "/product-basket/risk-horizon";
+const PRODUCT_NAV = [[RISK_HORIZON_PATH, "fa-th", "Risk/Horizon"]];
+const HORIZONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const yearsLabel = (y) => `${y} ${y === 1 ? "year" : "years"}`;
+
+// Equity share (look-through %) and riskometer level of each category.
+const CATEGORY_PROFILE = {
+  1: [100, "Very High"], 2: [100, "Very High"], 3: [100, "Very High"], 4: [100, "Very High"], 5: [100, "Very High"], 6: [100, "Very High"],
+  7: [100, "Very High"], 8: [100, "Very High"], 9: [100, "Very High"], 32: [100, "Very High"], 33: [100, "Very High"], 34: [100, "Very High"],
+  10: [0, "Low to Moderate"], 11: [0, "Moderate"], 12: [0, "Moderate"], 13: [0, "Moderate"],
+  20: [75, "Very High"], 21: [50, "High"], 22: [50, "High"], 23: [0, "Low"], 24: [35, "Moderately High"],
+  40: [0, "High"], 41: [0, "Very High"],
+};
+const riskRank = (level) => PRODUCT_RISKS.findIndex(([l]) => l === level);
+const MIN_SIP = 500; // smallest SIP a fund accepts, per month
+STORE.smallSipBelow = 5000; // below this monthly amount each slot uses 1 fund
+
+// Where a slot's funds come from: the top-priority schemes of its category.
+const SOURCES = [["both", "Core + Satellite"], ["core", "Core only"], ["satellite", "Satellite only"]];
+const rankedSchemes = (classCode, source) => ["core", "satellite"].filter((k) => source === "both" || source === k)
+  .flatMap((kind) => STORE[kind].filter((p) => Number(p.classCode) === Number(classCode))
+    .flatMap((p) => p.amcs.filter((s) => s.priority).map((s) => ({ ...s, kind }))))
+  .sort((a, b) => a.priority - b.priority);
+
+// Strategy of each cell, from the sheet "Risk Profiling - Product Basket Spread": label and [classCode, weight %, funds].
+const STRATEGIES = {
+  arb: ["Arbitrage", [[23, 100, 4]]],
+  es: ["Equity Savings", [[24, 100, 4]]],
+  arbEs: ["Arbitrage & Equity Savings", [[23, 50, 2], [24, 50, 2]]],
+  esBaf: ["Equity Savings + BAF", [[24, 50, 2], [21, 50, 2]]],
+  baf: ["BAF", [[21, 100, 4]]],
+  ah: ["Aggressive Hybrid", [[20, 100, 4]]],
+  ahDyp: ["Aggressive Hybrid + DYP", [[20, 50, 1], [9, 50, 1]]],
+  maa: ["MAA", [[22, 100, 2]]],
+  lc: ["Large Cap", [[1, 100, 4]]],
+  lmc: ["Large & Mid Cap", [[7, 100, 4]]],
+  mc: ["Mid Cap", [[2, 100, 4]]],
+  mcMulti: ["Mid Cap + Multi Cap", [[2, 50, 2], [8, 50, 2]]],
+  scFlexi: ["Small Cap + Flexi Cap", [[3, 50, 2], [4, 50, 2]]],
+  sc: ["Small Cap", [[3, 100, 4]]],
+};
+const strategy = (key) => ({
+  label: STRATEGIES[key][0],
+  slots: STRATEGIES[key][1].map(([classCode, weight, funds]) => ({ classCode, weight, funds, source: "both" })),
+});
+
+// STORE.matrix[years][riskCode] = { label, slots } or nothing. Columns follow L, LM, M, MH, H, VH.
+STORE.matrix = Object.fromEntries([
+  ["arb", "arb", "arb", "arb", "arb", "arb"],
+  ["arb", "arb", "arb", "arb", "es", "es"],
+  ["arb", "arb", "arb", "arbEs", "esBaf", "baf"],
+  ["arb", "arbEs", "esBaf", "baf", "ah", "ahDyp"],
+  ["arbEs", "esBaf", "baf", "ah", "ahDyp", "maa"],
+  ["esBaf", "baf", "ah", "ahDyp", "maa", "lc"],
+  ["baf", "ah", "ahDyp", "maa", "lc", "mc"],
+  ["ah", "ahDyp", "maa", "lc", "lmc", "mcMulti"],
+  ["ahDyp", "maa", "lc", "lmc", "mcMulti", "scFlexi"],
+  ["maa", "lc", "lmc", "mcMulti", "scFlexi", "sc"],
+].map((row, i) => [i + 1, Object.fromEntries(["L", "LM", "M", "MH", "H", "VH"].map((code, j) => [code, strategy(row[j])]))]));
+
+const riskColumns = () => [...STORE.riskTypes].sort((a, b) => a.from - b.from);
+const rupees = (x) => `₹${Math.round(x).toLocaleString("en-IN")}`;
+const shortCategory = (classCode) => categoryLabelOf(classCode).replace(/ Fund$/, "");
+
+// Look-through equity % and the riskiest category of a strategy.
+function strategyRisk(slots) {
+  const valid = slots.filter((s) => s.classCode);
+  const equity = Math.round(valid.reduce((sum, s) => sum + (num(s.weight) || 0) * CATEGORY_PROFILE[s.classCode][0], 0) / 100);
+  const riskiest = valid.map((s) => CATEGORY_PROFILE[s.classCode][1]).sort((a, b) => riskRank(b) - riskRank(a))[0];
+  return { equity, riskiest };
+}
+const aboveLimit = (cell, type) => {
+  const { riskiest } = strategyRisk(cell.slots);
+  return Boolean(riskiest) && riskRank(riskiest) > riskRank(type.maxRisk);
+};
+
+// The funds a strategy buys today for a monthly amount. Small amounts use 1 fund per slot.
+const resolve = (slots, amount) => slots.filter((s) => s.classCode).flatMap((s) => {
+  const n = amount < STORE.smallSipBelow ? 1 : Math.max(1, num(s.funds) || 1);
+  const schemes = rankedSchemes(s.classCode, s.source).slice(0, n);
+  if (!schemes.length) return [{ missing: true, classCode: s.classCode }];
+  const weight = (num(s.weight) || 0) / schemes.length;
+  return schemes.map((scheme) => ({ scheme, classCode: s.classCode, weight, amount: (amount * weight) / 100 }));
+});
+
+function renderRiskHorizon() {
+  const columns = riskColumns();
+  const flagged = HORIZONS.reduce((n, y) => n + columns.filter((t) => STORE.matrix[y]?.[t.code] && aboveLimit(STORE.matrix[y][t.code], t)).length, 0);
+  let html = pageHeader("fa-th", "Risk/Horizon", flagged ? `<span class="cp-needed"><i class="fas fa-exclamation-triangle me-1"></i>${flagged} cells hold categories above the profile's limit</span>` : "");
+  html += `<p class="text-muted small mb-3">Set the strategy for each investment horizon and risk profile. Its funds are the top-priority schemes of each category in Core and Satellite. Click a cell to change it.</p>`;
+  const head = columns.map((t) => `<th>${esc(t.code)}<small>${esc(t.name)}</small></th>`).join("");
+  const rows = HORIZONS.map((y) => `<tr><td class="text-nowrap">${yearsLabel(y)}</td>${columns.map((t) => {
+    const cell = STORE.matrix[y]?.[t.code];
+    const on = S.cell && S.cell.years === y && S.cell.code === t.code;
+    const inner = cell
+      ? `${esc(cell.label)}${aboveLimit(cell, t) ? ` <i class="fas fa-exclamation-triangle text-danger" title="Above ${esc(t.code)}'s limit (${esc(t.maxRisk)})"></i>` : ""}
+        <small>${cell.slots.reduce((n, s) => n + s.funds, 0)} funds</small>`
+      : `Not set<small>Set a strategy</small>`;
+    return `<td><button type="button" class="rh-cell ${cell ? "" : "empty"} ${on ? "on" : ""}" ${cell ? `style="${labelStyle(cell.label)}"` : ""}
+      data-action="rh-open" data-years="${y}" data-code="${esc(t.code)}">${inner}</button></td>`;
+  }).join("")}</tr>`).join("");
+  return html + `<div class="cp-list"><div class="table-responsive"><table class="table cp-table rh-table align-middle mb-0">
+    <thead><tr><th>Horizon</th>${head}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+// Same label, same colour. Hues run from yellow-green (70) to pink (320), skipping red and orange,
+// which the page keeps for warnings. Sheet labels are spread evenly; new labels get a hue from their letters.
+const SHEET_LABELS = Object.values(STRATEGIES).map(([label]) => label);
+const labelStyle = (label) => {
+  const i = SHEET_LABELS.indexOf(label);
+  const hue = 70 + (i >= 0 ? Math.round((i * 250) / (SHEET_LABELS.length - 1)) : [...label].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 251, 7));
+  return `--rh-bg: hsl(${hue} 70% 96%); --rh-line: hsl(${hue} 55% 55%);`;
+};
+
+function cellError(f) {
+  if (!f.label.trim()) return "Enter the strategy label.";
+  if (!f.slots.length) return "Add at least one category slot.";
+  for (const [i, s] of f.slots.entries()) {
+    if (!s.classCode) return `Slot ${i + 1}: choose a category.`;
+    const w = num(s.weight);
+    if (w === null || w < 0 || w > 100) return `Slot ${i + 1}: weight must be a number from 0 to 100.`;
+    const n = num(s.funds);
+    if (n === null || n < 1 || !Number.isInteger(n)) return `Slot ${i + 1}: funds must be a whole number, 1 or more.`;
+  }
+  if (new Set(f.slots.map((s) => String(s.classCode))).size < f.slots.length) return "Each category can be used in one slot only.";
+  const total = f.slots.reduce((sum, s) => sum + num(s.weight), 0);
+  if (total !== 100) return `Weights add up to ${total}%. They must add up to 100%.`;
+  const below = num(f.smallSipBelow);
+  if (below === null || below < 0) return "The small-SIP amount must be a number.";
+  return "";
+}
+
+function riskHorizonDialog() {
+  const f = S.cell;
+  const type = STORE.riskTypes.find((t) => t.code === f.code);
+  const error = cellError(f);
+  const { equity, riskiest } = strategyRisk(f.slots);
+  const above = riskiest && riskRank(riskiest) > riskRank(type.maxRisk);
+  const amount = num(f.amount) || 0;
+  const categoryOptions = (value) => Object.entries(CATEGORIES).map(([asset, cats]) => `<optgroup label="${asset}">${cats.map((c) =>
+    `<option value="${c.classcode}" ${String(c.classcode) === String(value) ? "selected" : ""}>${esc(categoryLabel(c))}</option>`).join("")}</optgroup>`).join("");
+
+  const slotRows = f.slots.map((s, i) => `<tr>
+    <td><select class="form-select form-select-sm" data-action="rh-slot" data-index="${i}" data-field="classCode">
+      <option value="">Select category</option>${categoryOptions(s.classCode)}</select></td>
+    <td><input id="slot-weight-${i}" type="text" inputmode="numeric" class="form-control form-control-sm" data-action="rh-slot" data-index="${i}" data-field="weight" value="${esc(s.weight)}" /></td>
+    <td><input id="slot-funds-${i}" type="text" inputmode="numeric" class="form-control form-control-sm" data-action="rh-slot" data-index="${i}" data-field="funds" value="${esc(s.funds)}" /></td>
+    <td><select class="form-select form-select-sm" data-action="rh-slot" data-index="${i}" data-field="source">
+      ${SOURCES.map(([v, label]) => `<option value="${v}" ${s.source === v ? "selected" : ""}>${label}</option>`).join("")}</select></td>
+    <td><button type="button" class="cp-icon-btn danger" title="Remove slot" data-action="rh-slot-remove" data-index="${i}"><i class="fas fa-trash-alt"></i></button></td></tr>`).join("");
+
+  const resolved = resolve(f.slots, amount).map((r) => r.missing
+    ? `<tr><td colspan="4"><span class="cp-needed">No prioritised ${esc(shortCategory(r.classCode))} scheme in Core or Satellite</span></td></tr>`
+    : `<tr><td class="cp-min-w-0"><div class="d-flex align-items-center gap-2">${logo(r.scheme.amcCode, r.scheme.amcName)}
+        <span class="cp-min-w-0"><span class="cp-scheme-name d-block small">${esc(fundName(r.scheme.schemeName))}</span>
+        <span class="text-muted cp-xs">${esc(shortCategory(r.classCode))} · ${SHORT_NAME[r.scheme.kind]} P${r.scheme.priority}</span></span></div></td>
+      <td class="text-nowrap">${+r.weight.toFixed(1)}%</td><td class="text-nowrap">${rupees(r.amount)}</td>
+      <td>${r.amount < MIN_SIP ? `<span class="cp-needed text-danger">Below min SIP</span>` : ""}</td></tr>`).join("");
+
+  return `<div class="cp-modal"><div class="cp-modal-box cp-modal-xl" role="dialog" aria-modal="true">
+    <div class="d-flex align-items-start gap-2 mb-3">
+      <div class="flex-grow-1"><h6 class="mb-0">${yearsLabel(f.years)} × ${esc(type.name)}</h6>
+        <span class="text-muted small">Profile ${esc(f.code)} · max product risk ${esc(type.maxRisk)}</span></div>
+      ${f.saved ? `<button type="button" class="btn btn-sm btn-outline-danger" data-action="rh-clear"><i class="fas fa-eraser me-1"></i>Clear cell</button>` : ""}</div>
+    <div class="cp-modal-scroll"><div class="row g-4">
+      <div class="col-lg-7">
+        ${textField("rh-label", "rh-field", "label", "Strategy label (as in the sheet)", f.label)}
+        <div class="cp-field-label mt-3">Category slots</div>
+        <table class="table table-sm align-middle mb-2 rh-slots">
+          <thead><tr><th>Category</th><th style="width:72px">Weight %</th><th style="width:62px">Funds</th><th style="width:165px" title="Funds are the top-priority schemes of the category">Source</th><th style="width:40px"></th></tr></thead>
+          <tbody>${slotRows}</tbody></table>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-action="rh-slot-add"><i class="fas fa-plus me-1"></i>Add slot</button>
+      </div>
+      <div class="col-lg-5">
+        <div class="cp-field-label">Look-through equity</div>
+        <span class="cp-range my-2"><span style="left:0; width:${Math.min(equity, 100)}%"></span></span>
+        <p class="small mb-1">Equity about <strong>${equity}%</strong> · other ${100 - equity}%</p>
+        <p class="small mb-3">Riskiest category: <strong>${riskiest ? esc(riskiest) : "–"}</strong>
+          ${above ? `<span class="cp-needed text-danger ms-1">Above ${esc(f.code)}'s limit (${esc(type.maxRisk)})</span>` : ""}</p>
+        <hr />
+        <div class="d-flex align-items-center gap-2 mb-2"><span class="cp-field-label mb-0 flex-grow-1">Resolves today, for</span>₹
+          <input id="rh-amount" type="text" inputmode="numeric" class="form-control form-control-sm" style="width:110px" data-action="rh-field" data-field="amount" value="${esc(f.amount)}" />
+          <span class="text-muted small">/ month</span></div>
+        <table class="table table-sm align-middle mb-2"><tbody>${resolved}</tbody></table>
+        <div class="d-flex align-items-center gap-2 small text-muted">Below ₹
+          <input id="rh-small" type="text" inputmode="numeric" class="form-control form-control-sm" style="width:90px" data-action="rh-field" data-field="smallSipBelow" value="${esc(f.smallSipBelow)}" />
+          a month: 1 fund per slot (all cells).</div>
+      </div></div>
+    </div>
+    ${f.dirty && error ? `<p class="small text-danger mb-0 mt-2">${esc(error)}</p>` : ""}
+    ${modalButtons("rh-close", "rh-save", Boolean(error))}</div></div>`;
+}
+
+function saveCell() {
+  const f = S.cell;
+  STORE.matrix[f.years] = { ...STORE.matrix[f.years], [f.code]: {
+    label: f.label.trim(),
+    slots: f.slots.map((s) => ({ classCode: Number(s.classCode), weight: num(s.weight), funds: num(s.funds), source: s.source })),
+  } };
+  STORE.smallSipBelow = num(f.smallSipBelow);
+  toast(`${yearsLabel(f.years)} · ${f.code} saved`);
+  S.cell = null;
+}
+
+function clearCell() {
+  const { years, code } = S.cell;
+  delete STORE.matrix[years][code];
+  toast(`${yearsLabel(years)} · ${code} cleared`);
+  S.cell = null;
+}
+
+/* ---------- Delete (risk profile or question) ---------- */
+const DELETE_WHAT = { riskTypes: "risk profile", questions: "question" };
+function deleteDialog() {
+  const item = STORE[S.del.kind].find((x) => x._id === S.del.id);
+  const what = DELETE_WHAT[S.del.kind];
+  return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
+    <h6 class="mb-2">Delete this ${what}?</h6>
+    <p class="small text-muted mb-3">${esc(item.name || item.text)}${item.clients ? `. ${item.clients.toLocaleString("en-IN")} clients have this risk profile today.` : ""}</p>
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-sm btn-light" data-action="del-cancel">Cancel</button>
+      <button type="button" class="btn btn-sm btn-danger" data-action="del-confirm">Delete</button></div></div></div>`;
+}
+
+function deleteItem() {
+  const { kind, id } = S.del;
+  STORE[kind] = STORE[kind].filter((x) => x._id !== id);
+  S.del = null;
+  const what = DELETE_WHAT[kind];
+  toast(`${what[0].toUpperCase()}${what.slice(1)} deleted`);
+}
+
+/* =====================================================================
    Render and events
    ===================================================================== */
 function render() {
@@ -1004,14 +1548,22 @@ function render() {
   const focusId = focused?.id;
   const caret = focused?.selectionStart;
 
-  const pages = { list: renderList, "residual-list": renderResidualList, builder: renderBuilder, switch: renderSwitchTarget };
-  document.getElementById("content").innerHTML = pages[S.page]() + (S.move ? moveDialog() : "") + (S.resMove ? residualMoveDialog() : "") + (S.amcEdit ? amcEditDialog() : "") + (S.open && S.page === "switch" ? switchPane() : "");
+  const pages = {
+    list: renderList, "residual-list": renderResidualList, builder: renderBuilder, switch: renderSwitchTarget,
+    "risk-types": renderRiskTypes, questionnaire: renderQuestionnaire, "risk-horizon": renderRiskHorizon,
+  };
+  document.getElementById("content").innerHTML = pages[S.page]() + (S.move ? moveDialog() : "") + (S.resMove ? residualMoveDialog() : "") + (S.amcEdit ? amcEditDialog() : "") + (S.open && S.page === "switch" ? switchPane() : "")
+    + (S.typeForm ? riskTypeDialog() : "") + (S.qForm ? questionDialog() : "") + (S.cell ? riskHorizonDialog() : "") + (S.del ? deleteDialog() : "");
 
-  if (focusId && focused.matches('input[type="search"], input[type="text"]')) {
+  if (focusId && focused.matches('input[type="search"], input[type="text"], textarea')) {
     const el = document.getElementById(focusId);
     if (el) { el.focus(); el.setSelectionRange(caret, caret); }
   }
+  markStuckHeader();
 }
+
+// Shadow under the sticky page header once content scrolls beneath it.
+const markStuckHeader = () => document.querySelector(".page-header")?.classList.toggle("stuck", window.scrollY > 8);
 
 // Changing the AMCs hides fetched schemes until the next fetch (priorities are kept).
 function setSelectedAmcs(codes) {
@@ -1078,6 +1630,47 @@ const ACTIONS = {
   "move-confirm": () => api(moveScheme),
   "res-open": (el) => { S.resMove = { to: "satellite", amcCode: Number(el.dataset.code), assetType: "", classCode: "", schemeCode: "", priority: "" }; },
   "res-cancel": () => { S.resMove = null; },
+  "rt-add": () => { S.typeForm = { code: "", name: "", appName: "", appDescription: "", from: "", to: "", maxRisk: "" }; },
+  "rt-sort": (el) => { S.sort = { key: el.dataset.key, dir: S.sort.key === el.dataset.key ? -S.sort.dir : 1 }; },
+  "rt-edit": (el) => { S.typeForm = { ...STORE.riskTypes.find((t) => t._id === el.dataset.id) }; },
+  "rt-field": (el) => { S.typeForm = { ...S.typeForm, [el.dataset.field]: el.value, dirty: true }; },
+  "rt-cancel": () => { S.typeForm = null; },
+  "rt-save": () => api(saveRiskType),
+  "q-add": () => { S.qForm = { text: "", label: "", type: QUESTION_TYPES[0], multiRule: MULTI_RULES[0], dimension: "", options: [{ label: "", weightage: "" }, { label: "", weightage: "" }] }; },
+  "q-edit": (el) => {
+    const q = STORE.questions.find((x) => x._id === el.dataset.id);
+    S.qForm = { ...q, options: q.options.map((o) => ({ ...o })) };
+  },
+  "q-field": (el) => { S.qForm = { ...S.qForm, [el.dataset.field]: el.type === "checkbox" ? el.checked : el.value, dirty: true }; },
+  "q-opt-field": (el) => {
+    const options = S.qForm.options.map((o, i) => (i === Number(el.dataset.index) ? { ...o, [el.dataset.field]: el.value } : o));
+    S.qForm = { ...S.qForm, options, dirty: true };
+  },
+  "q-opt-add": () => { S.qForm = { ...S.qForm, options: [...S.qForm.options, { label: "", weightage: "" }] }; },
+  "q-opt-remove": (el) => { S.qForm = { ...S.qForm, options: S.qForm.options.filter((_, i) => i !== Number(el.dataset.index)), dirty: true }; },
+  "q-cancel": () => { S.qForm = null; },
+  "q-save": () => api(saveQuestion),
+  "rh-open": (el) => {
+    const years = Number(el.dataset.years);
+    const saved = STORE.matrix[years]?.[el.dataset.code];
+    S.cell = {
+      years, code: el.dataset.code, saved: Boolean(saved), amount: "10000", smallSipBelow: String(STORE.smallSipBelow),
+      label: saved?.label || "", slots: saved ? saved.slots.map((x) => ({ ...x })) : [{ classCode: "", weight: "100", funds: "2", source: "both" }],
+    };
+  },
+  "rh-field": (el) => { S.cell = { ...S.cell, [el.dataset.field]: el.value, dirty: true }; },
+  "rh-slot": (el) => {
+    const slots = S.cell.slots.map((x, i) => (i === Number(el.dataset.index) ? { ...x, [el.dataset.field]: el.value } : x));
+    S.cell = { ...S.cell, slots, dirty: true };
+  },
+  "rh-slot-add": () => { S.cell = { ...S.cell, slots: [...S.cell.slots, { classCode: "", weight: "0", funds: "1", source: "both" }], dirty: true }; },
+  "rh-slot-remove": (el) => { S.cell = { ...S.cell, slots: S.cell.slots.filter((_, i) => i !== Number(el.dataset.index)), dirty: true }; },
+  "rh-close": () => { S.cell = null; },
+  "rh-save": () => api(saveCell),
+  "rh-clear": () => api(clearCell),
+  "del-open": (el) => { S.del = { kind: el.dataset.kind, id: el.dataset.id }; },
+  "del-cancel": () => { S.del = null; },
+  "del-confirm": () => api(deleteItem),
   "switch-open": (el) => { S.open = Number(el.dataset.code); },
   "switch-close": () => { S.open = null; S.confirm = null; },
   "switch-set": (el) => { S.confirm = Number(el.value); },
@@ -1113,7 +1706,7 @@ const ACTIONS = {
 function handle(event) {
   const el = event.target.closest("[data-action]");
   if (!el || el.disabled) return;
-  const isField = ["INPUT", "SELECT"].includes(el.tagName);
+  const isField = ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName);
   // Fields act on change/input; buttons act on click.
   if (isField === (event.type === "click")) return;
   ACTIONS[el.dataset.action](el);
@@ -1122,10 +1715,11 @@ function handle(event) {
 
 document.addEventListener("click", handle);
 // Text boxes update as you type; everything else on change.
-const isTextBox = (el) => el.type === "search" || el.type === "text";
+const isTextBox = (el) => el.type === "search" || el.type === "text" || el.tagName === "TEXTAREA";
 document.addEventListener("change", (e) => { if (!isTextBox(e.target)) handle(e); });
 document.addEventListener("input", (e) => { if (isTextBox(e.target)) handle(e); });
 window.addEventListener("hashchange", onRoute);
+window.addEventListener("scroll", markStuckHeader, { passive: true });
 onRoute();
 </script>
 </body>
