@@ -207,19 +207,19 @@ button.cp-row-head:hover { background: #f6f8ff; }
           </button>
           <ul class="nav-content" id="research-nav"></ul>
         </li>
+        <li>
+          <button type="button" class="navc sub" onclick="this.parentElement.classList.toggle('collapsed')">
+            <span class="menu-icon"><i class="fas fa-user-shield"></i></span><span class="main-sidenav">Risk Profiling</span><i class="fas fa-chevron-up"></i>
+          </button>
+          <ul class="nav-content" id="risk-nav"></ul>
+        </li>
+        <li>
+          <button type="button" class="navc sub" onclick="this.parentElement.classList.toggle('collapsed')">
+            <span class="menu-icon"><i class="fas fa-shopping-basket"></i></span><span class="main-sidenav">Product Basket</span><i class="fas fa-chevron-up"></i>
+          </button>
+          <ul class="nav-content" id="product-nav"></ul>
+        </li>
       </ul>
-    </li>
-    <li>
-      <button type="button" class="navc" onclick="this.parentElement.classList.toggle('collapsed')">
-        <span class="menu-icon"><i class="fas fa-user-shield"></i></span><span class="main-sidenav">Risk Profiling</span><i class="fas fa-chevron-up"></i>
-      </button>
-      <ul class="nav-content" id="risk-nav"></ul>
-    </li>
-    <li>
-      <button type="button" class="navc" onclick="this.parentElement.classList.toggle('collapsed')">
-        <span class="menu-icon"><i class="fas fa-shopping-basket"></i></span><span class="main-sidenav">Product Basket</span><i class="fas fa-chevron-up"></i>
-      </button>
-      <ul class="nav-content" id="product-nav"></ul>
     </li>
   </ul>
 </aside>
@@ -789,10 +789,10 @@ function movePlan() {
   const inTarget = (s) => targetSchemes.some((t) => t.schemeCode === s.schemeCode);
   const priority = ranked.some((s) => s.amcCode === scheme.amcCode) || inTarget(scheme) ? null : KINDS[toKind].slots(ranked.length + 1).pop();
   const plans = from.amcs.filter((s) => s.amcCode === scheme.amcCode && fundName(s.schemeName) === fundName(scheme.schemeName));
-  // Satellite keeps a reason and SIP setting per scheme; Core has neither.
+  // Satellite keeps the reason and Existing SIPs chosen in the dialog; Core has neither.
   const moved = plans.filter((s) => !inTarget(s)).map(({ reason, existingSips, ...s }) => ({
     ...s, priority: s.schemeCode === scheme.schemeCode ? priority : null,
-    ...(toKind === "satellite" && { reason: null, existingSips: "Continue" }),
+    ...(toKind === "satellite" && { reason: S.move.reason || null, existingSips: S.move.sips }),
   }));
   return { from, scheme, toKind, target, plans, moved };
 }
@@ -802,6 +802,12 @@ function moveDialog() {
   return `<div class="cp-modal"><div class="cp-modal-box" role="dialog" aria-modal="true">
     <h6 class="mb-2">Move this scheme to ${SHORT_NAME[toKind]}?</h6>
     <div class="d-flex align-items-center gap-2 mb-3 small">${logo(scheme.amcCode, scheme.amcName)}<span class="cp-scheme-name">${esc(scheme.schemeName)}</span></div>
+    ${toKind === "satellite" ? `<div class="mb-2"><label class="cp-field-label">Reason</label>
+        <select class="form-select form-select-sm" data-action="move-reason"><option value="">Choose a reason</option>
+          ${SATELLITE_REASONS.map((r) => `<option ${S.move.reason === r ? "selected" : ""}>${r}</option>`).join("")}</select></div>
+      <div class="mb-3"><label class="cp-field-label">Existing SIPs</label>
+        <select class="form-select form-select-sm ${S.move.sips === "Pause" ? "text-danger fw-semibold" : ""}" data-action="move-sips">
+          ${["Continue", "Pause"].map((o) => `<option ${S.move.sips === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>` : ""}
     <div class="d-flex justify-content-end gap-2">
       <button type="button" class="btn btn-sm btn-light" data-action="move-cancel">Cancel</button>
       <button type="button" class="btn btn-sm btn-primary" data-action="move-confirm">Move</button>
@@ -947,13 +953,11 @@ function residualMoveDialog() {
   const amc = AMCS.find((a) => a.amc_code === m.amcCode);
   const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
   const schemes = category ? schemesOf(amc, category) : [];
-  const target = category && STORE[m.to].find((p) => Number(p.classCode) === category.classcode);
-  const holder = (p) => target?.amcs.find((s) => s.priority === p);
   const field = (label, action, value, placeholder, options) => `<div class="mb-2">
     <label class="cp-field-label">${label}</label>
     <select class="form-select form-select-sm" data-action="${action}"><option value="">${placeholder}</option>
       ${options.map(([v, text]) => `<option value="${v}" ${String(v) === value ? "selected" : ""}>${esc(text)}</option>`).join("")}</select></div>`;
-  const ready = m.schemeCode && m.priority;
+  const ready = Boolean(m.schemeCode);
   return `<div class="cp-modal"><div class="cp-modal-box" role="dialog" aria-modal="true">
     <h6 class="d-flex align-items-center gap-2 mb-3">${logo(amc.amc_code, amc.amc_name)}Move ${esc(amc.amc_name)}</h6>
     <div class="mb-2"><label class="cp-field-label">Move to</label>
@@ -964,31 +968,37 @@ function residualMoveDialog() {
     ${m.assetType ? field("Category", "res-category", m.classCode, "Select category", CATEGORIES[m.assetType].map((c) => [c.classcode, categoryLabel(c)])) : ""}
     ${category && !schemes.length ? `<p class="small text-muted mb-2">This AMC has no scheme in this category.</p>` : ""}
     ${schemes.length ? field("Scheme", "res-scheme", m.schemeCode, "Select scheme", schemes.map((s) => [s.schemecode, s.s_name])) : ""}
-    ${schemes.length ? field("Priority", "res-priority", m.priority, "Select priority",
-        slotsFor(m.to, category.classcode).map((p) => [p, holder(p) ? `P${p} · now ${holder(p).schemeName}` : `P${p} · new`])) : ""}
+    ${schemes.length && m.to === "satellite" ? `${field("Reason", "res-reason", m.reason, "Choose a reason", SATELLITE_REASONS.map((r) => [r, r]))}
+      <div class="mb-2"><label class="cp-field-label">Existing SIPs</label>
+        <select class="form-select form-select-sm ${m.sips === "Pause" ? "text-danger fw-semibold" : ""}" data-action="res-sips">
+          ${["Continue", "Pause"].map((o) => `<option ${m.sips === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>` : ""}
+    ${schemes.length ? `<p class="small text-muted mb-0">Priority is set automatically: <strong>P${nextPriority(m.to, category.classcode)}</strong>, after the category's last priority.</p>` : ""}
     <div class="d-flex justify-content-end gap-2 mt-3">
       <button type="button" class="btn btn-sm btn-light" data-action="res-cancel">Cancel</button>
       <button type="button" class="btn btn-sm btn-primary" data-action="res-confirm" ${ready ? "" : "disabled"}>Move</button>
     </div></div></div>`;
 }
 
-// The chosen scheme takes the chosen priority; schemes from that priority down move one place lower.
-// Its other plans come along without a priority, as in Core ↔ Satellite moves.
+// The next free priority of a category: after its last one (Core P1, P3 … / Satellite P2, P4 …).
+const nextPriority = (kind, classCode) => slotsFor(kind, classCode).at(-1);
+
+// The chosen scheme takes the category's next priority. Its other plans come along without a priority,
+// as in Core ↔ Satellite moves. Satellite keeps the reason and Existing SIPs chosen in the dialog.
 function moveResidual() {
   const m = S.resMove;
   const amc = AMCS.find((a) => a.amc_code === m.amcCode);
   const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
   const schemes = schemesOf(amc, category);
   const chosen = schemes.find((s) => String(s.schemecode) === m.schemeCode);
-  const priority = Number(m.priority);
+  const priority = nextPriority(m.to, category.classcode);
   const added = schemes.filter((s) => fundName(s.s_name) === fundName(chosen.s_name)).map((s) => ({
     amcCode: amc.amc_code, amcName: amc.amc_name, schemeName: s.s_name, schemeCode: s.schemecode,
     priority: s === chosen ? priority : null,
-    ...(m.to === "satellite" && { reason: null, existingSips: "Continue" }),
+    ...(m.to === "satellite" && { reason: m.reason || null, existingSips: m.sips }),
   }));
   const target = STORE[m.to].find((p) => Number(p.classCode) === category.classcode);
   if (!target) STORE[m.to].unshift({ _id: nextId(), category: category.category, classCode: category.classcode, amcs: ordered(added) });
-  else target.amcs = ordered([...target.amcs.map((s) => (s.priority >= priority ? { ...s, priority: s.priority + 2 } : s)), ...added]);
+  else target.amcs = ordered([...target.amcs, ...added]);
   S.resMove = null;
   toast(`Moved ${amc.amc_name} to ${SHORT_NAME[m.to]} · ${categoryLabel(category)}`);
 }
@@ -1324,8 +1334,6 @@ const CATEGORY_PROFILE = {
   40: [0, "High"], 41: [0, "Very High"],
 };
 const riskRank = (level) => PRODUCT_RISKS.findIndex(([l]) => l === level);
-const MIN_SIP = 500; // smallest SIP a fund accepts, per month
-STORE.smallSipBelow = 5000; // below this monthly amount each slot uses 1 fund
 
 // Where a slot's funds come from: the top-priority schemes of its category.
 const SOURCES = [["both", "Core + Satellite"], ["core", "Core only"], ["satellite", "Satellite only"]];
@@ -1334,26 +1342,26 @@ const rankedSchemes = (classCode, source) => ["core", "satellite"].filter((k) =>
     .flatMap((p) => p.amcs.filter((s) => s.priority).map((s) => ({ ...s, kind }))))
   .sort((a, b) => a.priority - b.priority);
 
-// Strategy of each cell, from the sheet "Risk Profiling - Product Basket Spread": label and [classCode, weight %, funds].
+// Strategy of each cell, from the sheet "Risk Profiling - Product Basket Spread": label and [classCode, funds].
 const STRATEGIES = {
-  arb: ["Arbitrage", [[23, 100, 4]]],
-  es: ["Equity Savings", [[24, 100, 4]]],
-  arbEs: ["Arbitrage & Equity Savings", [[23, 50, 2], [24, 50, 2]]],
-  esBaf: ["Equity Savings + BAF", [[24, 50, 2], [21, 50, 2]]],
-  baf: ["BAF", [[21, 100, 4]]],
-  ah: ["Aggressive Hybrid", [[20, 100, 4]]],
-  ahDyp: ["Aggressive Hybrid + DYP", [[20, 50, 1], [9, 50, 1]]],
-  maa: ["MAA", [[22, 100, 2]]],
-  lc: ["Large Cap", [[1, 100, 4]]],
-  lmc: ["Large & Mid Cap", [[7, 100, 4]]],
-  mc: ["Mid Cap", [[2, 100, 4]]],
-  mcMulti: ["Mid Cap + Multi Cap", [[2, 50, 2], [8, 50, 2]]],
-  scFlexi: ["Small Cap + Flexi Cap", [[3, 50, 2], [4, 50, 2]]],
-  sc: ["Small Cap", [[3, 100, 4]]],
+  arb: ["Arbitrage", [[23, 4]]],
+  es: ["Equity Savings", [[24, 4]]],
+  arbEs: ["Arbitrage & Equity Savings", [[23, 2], [24, 2]]],
+  esBaf: ["Equity Savings + BAF", [[24, 2], [21, 2]]],
+  baf: ["BAF", [[21, 4]]],
+  ah: ["Aggressive Hybrid", [[20, 4]]],
+  ahDyp: ["Aggressive Hybrid + DYP", [[20, 1], [9, 1]]],
+  maa: ["MAA", [[22, 2]]],
+  lc: ["Large Cap", [[1, 4]]],
+  lmc: ["Large & Mid Cap", [[7, 4]]],
+  mc: ["Mid Cap", [[2, 4]]],
+  mcMulti: ["Mid Cap + Multi Cap", [[2, 2], [8, 2]]],
+  scFlexi: ["Small Cap + Flexi Cap", [[3, 2], [4, 2]]],
+  sc: ["Small Cap", [[3, 4]]],
 };
 const strategy = (key) => ({
   label: STRATEGIES[key][0],
-  slots: STRATEGIES[key][1].map(([classCode, weight, funds]) => ({ classCode, weight, funds, source: "both" })),
+  slots: STRATEGIES[key][1].map(([classCode, funds]) => ({ classCode, funds, source: "both" })),
 });
 
 // STORE.matrix[years][riskCode] = { label, slots } or nothing. Columns follow L, LM, M, MH, H, VH.
@@ -1371,13 +1379,12 @@ STORE.matrix = Object.fromEntries([
 ].map((row, i) => [i + 1, Object.fromEntries(["L", "LM", "M", "MH", "H", "VH"].map((code, j) => [code, strategy(row[j])]))]));
 
 const riskColumns = () => [...STORE.riskTypes].sort((a, b) => a.from - b.from);
-const rupees = (x) => `₹${Math.round(x).toLocaleString("en-IN")}`;
 const shortCategory = (classCode) => categoryLabelOf(classCode).replace(/ Fund$/, "");
 
-// Look-through equity % and the riskiest category of a strategy.
+// Look-through equity % (slots share the strategy evenly) and the riskiest category of a strategy.
 function strategyRisk(slots) {
   const valid = slots.filter((s) => s.classCode);
-  const equity = Math.round(valid.reduce((sum, s) => sum + (num(s.weight) || 0) * CATEGORY_PROFILE[s.classCode][0], 0) / 100);
+  const equity = valid.length ? Math.round(valid.reduce((sum, s) => sum + CATEGORY_PROFILE[s.classCode][0], 0) / valid.length) : 0;
   const riskiest = valid.map((s) => CATEGORY_PROFILE[s.classCode][1]).sort((a, b) => riskRank(b) - riskRank(a))[0];
   return { equity, riskiest };
 }
@@ -1385,15 +1392,6 @@ const aboveLimit = (cell, type) => {
   const { riskiest } = strategyRisk(cell.slots);
   return Boolean(riskiest) && riskRank(riskiest) > riskRank(type.maxRisk);
 };
-
-// The funds a strategy buys today for a monthly amount. Small amounts use 1 fund per slot.
-const resolve = (slots, amount) => slots.filter((s) => s.classCode).flatMap((s) => {
-  const n = amount < STORE.smallSipBelow ? 1 : Math.max(1, num(s.funds) || 1);
-  const schemes = rankedSchemes(s.classCode, s.source).slice(0, n);
-  if (!schemes.length) return [{ missing: true, classCode: s.classCode }];
-  const weight = (num(s.weight) || 0) / schemes.length;
-  return schemes.map((scheme) => ({ scheme, classCode: s.classCode, weight, amount: (amount * weight) / 100 }));
-});
 
 function renderRiskHorizon() {
   const columns = riskColumns();
@@ -1429,16 +1427,10 @@ function cellError(f) {
   if (!f.slots.length) return "Add at least one category slot.";
   for (const [i, s] of f.slots.entries()) {
     if (!s.classCode) return `Slot ${i + 1}: choose a category.`;
-    const w = num(s.weight);
-    if (w === null || w < 0 || w > 100) return `Slot ${i + 1}: weight must be a number from 0 to 100.`;
     const n = num(s.funds);
     if (n === null || n < 1 || !Number.isInteger(n)) return `Slot ${i + 1}: funds must be a whole number, 1 or more.`;
   }
   if (new Set(f.slots.map((s) => String(s.classCode))).size < f.slots.length) return "Each category can be used in one slot only.";
-  const total = f.slots.reduce((sum, s) => sum + num(s.weight), 0);
-  if (total !== 100) return `Weights add up to ${total}%. They must add up to 100%.`;
-  const below = num(f.smallSipBelow);
-  if (below === null || below < 0) return "The small-SIP amount must be a number.";
   return "";
 }
 
@@ -1448,38 +1440,37 @@ function riskHorizonDialog() {
   const error = cellError(f);
   const { equity, riskiest } = strategyRisk(f.slots);
   const above = riskiest && riskRank(riskiest) > riskRank(type.maxRisk);
-  const amount = num(f.amount) || 0;
   const categoryOptions = (value) => Object.entries(CATEGORIES).map(([asset, cats]) => `<optgroup label="${asset}">${cats.map((c) =>
     `<option value="${c.classcode}" ${String(c.classcode) === String(value) ? "selected" : ""}>${esc(categoryLabel(c))}</option>`).join("")}</optgroup>`).join("");
 
   const slotRows = f.slots.map((s, i) => `<tr>
     <td><select class="form-select form-select-sm" data-action="rh-slot" data-index="${i}" data-field="classCode">
       <option value="">Select category</option>${categoryOptions(s.classCode)}</select></td>
-    <td><input id="slot-weight-${i}" type="text" inputmode="numeric" class="form-control form-control-sm" data-action="rh-slot" data-index="${i}" data-field="weight" value="${esc(s.weight)}" /></td>
     <td><input id="slot-funds-${i}" type="text" inputmode="numeric" class="form-control form-control-sm" data-action="rh-slot" data-index="${i}" data-field="funds" value="${esc(s.funds)}" /></td>
     <td><select class="form-select form-select-sm" data-action="rh-slot" data-index="${i}" data-field="source">
       ${SOURCES.map(([v, label]) => `<option value="${v}" ${s.source === v ? "selected" : ""}>${label}</option>`).join("")}</select></td>
     <td><button type="button" class="cp-icon-btn danger" title="Remove slot" data-action="rh-slot-remove" data-index="${i}"><i class="fas fa-trash-alt"></i></button></td></tr>`).join("");
 
-  const resolved = resolve(f.slots, amount).map((r) => r.missing
-    ? `<tr><td colspan="4"><span class="cp-needed">No prioritised ${esc(shortCategory(r.classCode))} scheme in Core or Satellite</span></td></tr>`
-    : `<tr><td class="cp-min-w-0"><div class="d-flex align-items-center gap-2">${logo(r.scheme.amcCode, r.scheme.amcName)}
-        <span class="cp-min-w-0"><span class="cp-scheme-name d-block small">${esc(fundName(r.scheme.schemeName))}</span>
-        <span class="text-muted cp-xs">${esc(shortCategory(r.classCode))} · ${SHORT_NAME[r.scheme.kind]} P${r.scheme.priority}</span></span></div></td>
-      <td class="text-nowrap">${+r.weight.toFixed(1)}%</td><td class="text-nowrap">${rupees(r.amount)}</td>
-      <td>${r.amount < MIN_SIP ? `<span class="cp-needed text-danger">Below min SIP</span>` : ""}</td></tr>`).join("");
+  // The funds each slot picks today: the top-priority schemes of its category.
+  const fundRows = f.slots.filter((s) => s.classCode).map((s) => {
+    const schemes = rankedSchemes(s.classCode, s.source).slice(0, Math.max(1, num(s.funds) || 1));
+    return `<div class="cp-subhead mt-2">${esc(shortCategory(s.classCode))}</div>` + (schemes.length
+      ? schemes.map((x) => `<div class="d-flex align-items-center gap-2 mb-2">${logo(x.amcCode, x.amcName)}
+          <span class="cp-min-w-0"><span class="cp-scheme-name d-block small">${esc(fundName(x.schemeName))}</span>
+          <span class="text-muted cp-xs">${SHORT_NAME[x.kind]} P${x.priority}</span></span></div>`).join("")
+      : `<span class="cp-needed">No prioritised scheme in ${s.source === "both" ? "Core or Satellite" : SHORT_NAME[s.source]}</span>`);
+  }).join("");
 
   return `<div class="cp-modal"><div class="cp-modal-box cp-modal-xl" role="dialog" aria-modal="true">
     <div class="d-flex align-items-start gap-2 mb-3">
       <div class="flex-grow-1"><h6 class="mb-0">${yearsLabel(f.years)} × ${esc(type.name)}</h6>
-        <span class="text-muted small">Profile ${esc(f.code)} · max product risk ${esc(type.maxRisk)}</span></div>
-      ${f.saved ? `<button type="button" class="btn btn-sm btn-outline-danger" data-action="rh-clear"><i class="fas fa-eraser me-1"></i>Clear cell</button>` : ""}</div>
+        <span class="text-muted small">Profile ${esc(f.code)} · max product risk ${esc(type.maxRisk)}</span></div></div>
     <div class="cp-modal-scroll"><div class="row g-4">
       <div class="col-lg-7">
         ${textField("rh-label", "rh-field", "label", "Strategy label (as in the sheet)", f.label)}
         <div class="cp-field-label mt-3">Category slots</div>
         <table class="table table-sm align-middle mb-2 rh-slots">
-          <thead><tr><th>Category</th><th style="width:72px">Weight %</th><th style="width:62px">Funds</th><th style="width:165px" title="Funds are the top-priority schemes of the category">Source</th><th style="width:40px"></th></tr></thead>
+          <thead><tr><th>Category</th><th style="width:62px">Funds</th><th style="width:165px" title="Funds are the top-priority schemes of the category">Source</th><th style="width:40px"></th></tr></thead>
           <tbody>${slotRows}</tbody></table>
         <button type="button" class="btn btn-sm btn-outline-primary" data-action="rh-slot-add"><i class="fas fa-plus me-1"></i>Add slot</button>
       </div>
@@ -1490,13 +1481,8 @@ function riskHorizonDialog() {
         <p class="small mb-3">Riskiest category: <strong>${riskiest ? esc(riskiest) : "–"}</strong>
           ${above ? `<span class="cp-needed text-danger ms-1">Above ${esc(f.code)}'s limit (${esc(type.maxRisk)})</span>` : ""}</p>
         <hr />
-        <div class="d-flex align-items-center gap-2 mb-2"><span class="cp-field-label mb-0 flex-grow-1">Resolves today, for</span>₹
-          <input id="rh-amount" type="text" inputmode="numeric" class="form-control form-control-sm" style="width:110px" data-action="rh-field" data-field="amount" value="${esc(f.amount)}" />
-          <span class="text-muted small">/ month</span></div>
-        <table class="table table-sm align-middle mb-2"><tbody>${resolved}</tbody></table>
-        <div class="d-flex align-items-center gap-2 small text-muted">Below ₹
-          <input id="rh-small" type="text" inputmode="numeric" class="form-control form-control-sm" style="width:90px" data-action="rh-field" data-field="smallSipBelow" value="${esc(f.smallSipBelow)}" />
-          a month: 1 fund per slot (all cells).</div>
+        <div class="cp-field-label">Funds</div>
+        ${fundRows || `<p class="text-muted small mb-0">Choose a category to see its funds.</p>`}
       </div></div>
     </div>
     ${f.dirty && error ? `<p class="small text-danger mb-0 mt-2">${esc(error)}</p>` : ""}
@@ -1507,17 +1493,9 @@ function saveCell() {
   const f = S.cell;
   STORE.matrix[f.years] = { ...STORE.matrix[f.years], [f.code]: {
     label: f.label.trim(),
-    slots: f.slots.map((s) => ({ classCode: Number(s.classCode), weight: num(s.weight), funds: num(s.funds), source: s.source })),
+    slots: f.slots.map((s) => ({ classCode: Number(s.classCode), funds: num(s.funds), source: s.source })),
   } };
-  STORE.smallSipBelow = num(f.smallSipBelow);
   toast(`${yearsLabel(f.years)} · ${f.code} saved`);
-  S.cell = null;
-}
-
-function clearCell() {
-  const { years, code } = S.cell;
-  delete STORE.matrix[years][code];
-  toast(`${yearsLabel(years)} · ${code} cleared`);
   S.cell = null;
 }
 
@@ -1559,6 +1537,9 @@ function basketFundPool() {
     }))));
 }
 
+// Splits 100% evenly across funds; the first funds take the leftover points.
+const evenWeights = (funds) => funds.map((x, i) => ({ ...x, weight: String(Math.floor(100 / funds.length) + (i < 100 % funds.length ? 1 : 0)) }));
+
 const channelLabel = (channels) => CHANNELS.filter(([k]) => channels[k]).map(([, l]) => l).join(" + ") || "—";
 
 const blankBasket = () => ({
@@ -1571,7 +1552,7 @@ const blankBasket = () => ({
 (function seedFixedBaskets() {
   const pool = basketFundPool().filter((s) => s.priority);
   const pick = (classCodes, n) => pool.filter((s) => classCodes.includes(Number(s.classCode))).slice(0, n);
-  const add = (b) => STORE.fixedBaskets.push({ _id: nextId(), channels: { app: true, web: true }, ...b });
+  const add = (b) => STORE.fixedBaskets.push({ _id: nextId(), channels: { app: true, web: true }, ...b, funds: evenWeights(b.funds).map((x) => ({ ...x, weight: num(x.weight) })) });
   add({
     name: "Bluechip Core", appName: "Top - 100", suggestedName: "Top - 100",
     funds: pick([1, 7], 3), horizon: 5, rebalance: "Yearly",
@@ -1590,6 +1571,9 @@ function fbError(f) {
   if (!f.appName.trim()) return "Enter the name shown in the app.";
   if (!f.name.trim()) return "Enter the new basket name.";
   if (!f.funds.length) return "Pick at least one fund from Core or Satellite.";
+  if (f.funds.some((x) => num(x.weight) === null || num(x.weight) < 0 || num(x.weight) > 100)) return "Every fund's weight must be a number from 0 to 100.";
+  const total = f.funds.reduce((sum, x) => sum + num(x.weight), 0);
+  if (total !== 100) return `Fund weights add up to ${total}%. They must add up to 100%.`;
   if (!CHANNELS.some(([k]) => f.channels[k])) return "Choose at least one of App or Web.";
   return "";
 }
@@ -1598,7 +1582,7 @@ function saveFixed() {
   const f = S.form;
   const body = {
     appName: f.appName.trim(), name: f.name.trim(), suggestedName: f.suggestedName.trim(),
-    funds: f.funds, horizon: Number(f.horizon), rebalance: f.rebalance, channels: { ...f.channels },
+    funds: f.funds.map((x) => ({ ...x, weight: num(x.weight) })), horizon: Number(f.horizon), rebalance: f.rebalance, channels: { ...f.channels },
     why: f.why.trim(), who: f.who.trim(),
   };
   if (f._id) Object.assign(STORE.fixedBaskets.find((b) => b._id === f._id), body);
@@ -1636,7 +1620,7 @@ function renderFixedList() {
         <span class="cp-tag">Rebalance: ${esc(b.rebalance)}</span>
         <span class="cp-tag">${channelLabel(b.channels)}</span>
       </div>
-      <div class="d-flex flex-wrap gap-2">${b.funds.map((f) => `<span class="cp-chip d-inline-flex align-items-center gap-2">${logo(f.amcCode, f.amcName)}${esc(fundName(f.schemeName))}</span>`).join("") || `<span class="text-muted small">No funds</span>`}</div>
+      <div class="d-flex flex-wrap gap-2">${b.funds.map((f) => `<span class="cp-chip d-inline-flex align-items-center gap-2">${logo(f.amcCode, f.amcName)}${esc(fundName(f.schemeName))} · ${f.weight}%</span>`).join("") || `<span class="text-muted small">No funds</span>`}</div>
       ${b.why ? `<p class="small mb-0 mt-2"><strong>Why:</strong> ${esc(b.why)}</p>` : ""}
       ${b.who ? `<p class="small mb-0 mt-1"><strong>Who:</strong> ${esc(b.who)}</p>` : ""}
     </div>
@@ -1708,7 +1692,25 @@ function renderFixedForm() {
             </label></div>`;
           }).join("")}</div></div>`}`);
 
-  html += card(stepHead(3, "Positioning", "Why this basket exists and who it suits.") + `
+  const totalWeight = f.funds.reduce((sum, x) => sum + (num(x.weight) || 0), 0);
+  const totalOk = totalWeight === 100;
+  html += card(stepHead(3, "SIP distribution", "What percentage of the SIP goes to each fund.") + (f.funds.length ? `
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Fund</th><th style="width:90px">Weight %</th><th style="width:130px"></th></tr></thead>
+      <tbody>${f.funds.map((x, i) => {
+        return `<tr><td class="cp-min-w-0"><div class="d-flex align-items-center gap-2">${logo(x.amcCode, x.amcName)}
+            <span class="cp-min-w-0"><span class="cp-scheme-name d-block small">${esc(fundName(x.schemeName))}</span>
+            <span class="text-muted cp-xs">${esc(shortCategory(x.classCode))} · ${SHORT_NAME[x.kind]}</span></span></div></td>
+          <td><input id="fb-weight-${i}" type="text" inputmode="numeric" class="form-control form-control-sm" data-action="fb-weight" data-index="${i}" value="${esc(x.weight)}" /></td>
+          <td></td></tr>`;
+      }).join("")}</tbody>
+      <tfoot><tr class="fw-semibold"><td>Total</td>
+        <td class="${totalOk ? "text-success" : "text-danger"}">${totalWeight}%</td>
+        <td>${totalOk ? "" : `<span class="cp-needed text-danger">Must be 100%</span>`}</td></tr></tfoot></table>
+    ${totalOk ? "" : `<p class="small text-danger mb-0 mt-2">SIP allocation adds up to ${totalWeight}%. Adjust the weights so the total is 100%.</p>`}`
+    : `<div class="cp-empty py-3">Pick funds above to see how the SIP splits.</div>`));
+
+  html += card(stepHead(4, "Positioning", "Why this basket exists and who it suits.") + `
     <div class="mb-3"><label class="cp-field-label" for="fb-why">Why this basket</label>
       <textarea id="fb-why" rows="2" class="form-control form-control-sm" placeholder="What this basket is built to do" data-action="fb-field" data-field="why">${esc(f.why)}</textarea></div>
     <div class="mb-0"><label class="cp-field-label" for="fb-who">Who it's for</label>
@@ -1806,10 +1808,12 @@ const ACTIONS = {
   "set-sips": (el) => { S.prefs = { ...S.prefs, [el.dataset.code]: { ...S.prefs[el.dataset.code], sips: el.value } }; },
   save: saveBuilder,
   page: (el) => { S.pageNo += Number(el.dataset.value); window.scrollTo(0, 0); },
-  "move-open": (el) => { S.move = { id: el.dataset.id, code: Number(el.dataset.code) }; },
+  "move-open": (el) => { S.move = { id: el.dataset.id, code: Number(el.dataset.code), reason: "", sips: "Continue" }; },
+  "move-reason": (el) => { S.move = { ...S.move, reason: el.value }; },
+  "move-sips": (el) => { S.move = { ...S.move, sips: el.value }; },
   "move-cancel": () => { S.move = null; },
   "move-confirm": () => api(moveScheme),
-  "res-open": (el) => { S.resMove = { to: "satellite", amcCode: Number(el.dataset.code), assetType: "", classCode: "", schemeCode: "", priority: "" }; },
+  "res-open": (el) => { S.resMove = { to: "satellite", amcCode: Number(el.dataset.code), assetType: "", classCode: "", schemeCode: "", reason: "", sips: "Continue" }; },
   "res-cancel": () => { S.resMove = null; },
   "rt-add": () => { S.typeForm = { code: "", name: "", appName: "", appDescription: "", from: "", to: "", maxRisk: "" }; },
   "rt-sort": (el) => { S.sort = { key: el.dataset.key, dir: S.sort.key === el.dataset.key ? -S.sort.dir : 1 }; },
@@ -1835,8 +1839,8 @@ const ACTIONS = {
     const years = Number(el.dataset.years);
     const saved = STORE.matrix[years]?.[el.dataset.code];
     S.cell = {
-      years, code: el.dataset.code, saved: Boolean(saved), amount: "10000", smallSipBelow: String(STORE.smallSipBelow),
-      label: saved?.label || "", slots: saved ? saved.slots.map((x) => ({ ...x })) : [{ classCode: "", weight: "100", funds: "2", source: "both" }],
+      years, code: el.dataset.code,
+      label: saved?.label || "", slots: saved ? saved.slots.map((x) => ({ ...x })) : [{ classCode: "", funds: "2", source: "both" }],
     };
   },
   "rh-field": (el) => { S.cell = { ...S.cell, [el.dataset.field]: el.value, dirty: true }; },
@@ -1844,15 +1848,14 @@ const ACTIONS = {
     const slots = S.cell.slots.map((x, i) => (i === Number(el.dataset.index) ? { ...x, [el.dataset.field]: el.value } : x));
     S.cell = { ...S.cell, slots, dirty: true };
   },
-  "rh-slot-add": () => { S.cell = { ...S.cell, slots: [...S.cell.slots, { classCode: "", weight: "0", funds: "1", source: "both" }], dirty: true }; },
+  "rh-slot-add": () => { S.cell = { ...S.cell, slots: [...S.cell.slots, { classCode: "", funds: "1", source: "both" }], dirty: true }; },
   "rh-slot-remove": (el) => { S.cell = { ...S.cell, slots: S.cell.slots.filter((_, i) => i !== Number(el.dataset.index)), dirty: true }; },
   "rh-close": () => { S.cell = null; },
   "rh-save": () => api(saveCell),
-  "rh-clear": () => api(clearCell),
   "fb-new": () => { S.form = blankBasket(); window.scrollTo(0, 0); },
   "fb-edit": (el) => {
     const b = STORE.fixedBaskets.find((x) => x._id === el.dataset.id);
-    S.form = { ...b, channels: { ...b.channels }, funds: b.funds.map((x) => ({ ...x })), fundSearch: "", dirty: false };
+    S.form = { ...b, channels: { ...b.channels }, funds: b.funds.map((x) => ({ ...x, weight: String(x.weight) })), fundSearch: "", dirty: false };
     window.scrollTo(0, 0);
   },
   "fb-field": (el) => { S.form = { ...S.form, [el.dataset.field]: el.value, dirty: true }; },
@@ -1864,6 +1867,10 @@ const ACTIONS = {
     const funds = has
       ? S.form.funds.filter((x) => String(x.schemeCode) !== String(code))
       : [...S.form.funds, basketFundPool().find((s) => String(s.schemeCode) === String(code))];
+    S.form = { ...S.form, funds: evenWeights(funds), dirty: true };
+  },
+  "fb-weight": (el) => {
+    const funds = S.form.funds.map((x, i) => (i === Number(el.dataset.index) ? { ...x, weight: el.value } : x));
     S.form = { ...S.form, funds, dirty: true };
   },
   "fb-cancel": () => { S.form = null; },
@@ -1881,19 +1888,12 @@ const ACTIONS = {
   "amc-remove": (el) => { S.amcEdit.confirm = Number(el.dataset.code); },
   "amc-remove-cancel": () => { S.amcEdit.confirm = null; },
   "amc-remove-confirm": () => api(removeAmc),
-  "res-to": (el) => {
-    // Priorities differ (Core P1, P3 … / Satellite P2, P4 …), so pick the new last slot again.
-    const slots = S.resMove.classCode ? slotsFor(el.value, S.resMove.classCode) : [];
-    S.resMove = { ...S.resMove, to: el.value, priority: slots.length ? String(slots[slots.length - 1]) : "" };
-  },
-  "res-asset": (el) => { S.resMove = { ...S.resMove, assetType: el.value, classCode: "", schemeCode: "", priority: "" }; },
-  "res-category": (el) => {
-    // Default priority: the new last slot of that category's portfolio.
-    const slots = slotsFor(S.resMove.to, el.value);
-    S.resMove = { ...S.resMove, classCode: el.value, schemeCode: "", priority: el.value ? String(slots[slots.length - 1]) : "" };
-  },
+  "res-to": (el) => { S.resMove = { ...S.resMove, to: el.value }; },
+  "res-asset": (el) => { S.resMove = { ...S.resMove, assetType: el.value, classCode: "", schemeCode: "" }; },
+  "res-category": (el) => { S.resMove = { ...S.resMove, classCode: el.value, schemeCode: "" }; },
   "res-scheme": (el) => { S.resMove = { ...S.resMove, schemeCode: el.value }; },
-  "res-priority": (el) => { S.resMove = { ...S.resMove, priority: el.value }; },
+  "res-reason": (el) => { S.resMove = { ...S.resMove, reason: el.value }; },
+  "res-sips": (el) => { S.resMove = { ...S.resMove, sips: el.value }; },
   "res-confirm": () => api(moveResidual),
   "toggle-row": (el) => { S.open = { ...S.open, [el.dataset.id]: !S.open[el.dataset.id] }; },
   edit: (el) => {
