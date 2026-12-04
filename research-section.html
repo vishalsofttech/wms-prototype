@@ -283,6 +283,7 @@ function schemesOf(amc, category) {
 const AMC_LISTS = {
   core: (classCode) => AMCS.filter((a, i) => (i + Number(classCode)) % 5 !== 0),
   satellite: (classCode) => AMCS.filter((a, i) => (i + Number(classCode)) % 3 === 0),
+  emergency: () => AMCS,
 };
 
 const getSchemes = (amcCodes, classCode) => {
@@ -343,6 +344,12 @@ const KINDS = {
     path: "/research/satellite-portfolio", editPath: "/research/satellite-portfolio/edit", listPath: "/research/satellite-portfolios-list",
     slots: (n) => Array.from({ length: n }, (_, i) => 2 * i + 2), // P2, P4, P6 …
   },
+  emergency: {
+    // Schemes recommended for a client's emergency fund. Separate from Core and Satellite.
+    title: "Emergency Fund Portfolio", icon: "fa-life-ring",
+    path: "/research/emergency-portfolio", editPath: "/research/emergency-portfolio/edit", listPath: "/research/emergency-portfolios-list",
+    slots: (n) => Array.from({ length: n }, (_, i) => i + 1), // P1, P2, P3 …
+  },
   residual: {
     // Not saved: the AMCs left after Core and Satellite, worked out each time.
     title: "Residual Portfolio", icon: "fa-puzzle-piece", listPath: "/research/residual-portfolios-list",
@@ -354,6 +361,7 @@ const KINDS = {
 const NAV = [
   ["/research/core-portfolios-list", "fa-briefcase", "Core Portfolios", ["/research/core-portfolio", "/research/core-portfolio/edit"]],
   ["/research/satellite-portfolios-list", "fa-satellite", "Satellite Portfolios", ["/research/satellite-portfolio", "/research/satellite-portfolio/edit"]],
+  ["/research/emergency-portfolios-list", "fa-life-ring", "Emergency Fund Portfolios", ["/research/emergency-portfolio", "/research/emergency-portfolio/edit"]],
   ["/research/residual-portfolios-list", "fa-puzzle-piece", "Residual Portfolios"],
   ["/research/switch-target", "fa-random", "Switch Target"],
 ];
@@ -366,7 +374,7 @@ const SATELLITE_REASONS = [
 /* ---------- Saved portfolios (in memory) ---------- */
 let idSeq = 1;
 const nextId = () => "pf" + idSeq++;
-const STORE = { core: [], satellite: [], switchTargets: {} }; // switchTargets: amcCode → schemeCode
+const STORE = { core: [], satellite: [], emergency: [], switchTargets: {} }; // switchTargets: amcCode → schemeCode
 
 function seedPortfolio(kind, classCode, amcCount) {
   const category = ALL_CATEGORIES.find((c) => c.classcode === classCode);
@@ -382,6 +390,7 @@ function seedPortfolio(kind, classCode, amcCount) {
   [7, 4], [8, 3], [9, 3], [22, 3], [23, 4], [24, 4]]
   .forEach(([c, n]) => STORE.core.push(seedPortfolio("core", c, n)));
 [[34, 3], [3, 2], [22, 2], [40, 2], [24, 2]].forEach(([c, n]) => STORE.satellite.push(seedPortfolio("satellite", c, n)));
+[[10, 3], [12, 2]].forEach(([c, n]) => STORE.emergency.push(seedPortfolio("emergency", c, n)));
 /* =====================================================================
    Loader, toast, routing
    ===================================================================== */
@@ -430,7 +439,7 @@ function onRoute() {
   } else if (path === RISK_TYPES_PATH) {
     S = { page: "risk-types", typeForm: null, del: null, sort: { key: "from", dir: 1 } };
   } else if (path === QUESTIONNAIRE_PATH) {
-    S = { page: "questionnaire", qForm: null, del: null };
+    S = { page: "questionnaire", qForm: null, del: null, order: null };
   } else if (path === SWITCH_PATH) {
     S = { page: "switch", open: null, confirm: null };
   } else if (kind === "residual") {
@@ -761,16 +770,18 @@ function portfolioRow(p, isNew, newLabel) {
           ${s.reason ? `<span class="cp-tag d-none d-md-inline">${esc(s.reason)}</span>` : ""}
           ${s.existingSips === "Pause" ? `<span class="cp-status text-nowrap">SIPs paused</span>` : ""}
           <span class="text-muted cp-xs text-nowrap d-none d-md-inline">${esc(s.amcName)} · ${s.schemeCode}</span>
-          ${s.priority ? `<button type="button" class="btn btn-outline-primary cp-move-btn" data-action="move-open" data-id="${p._id}" data-code="${s.schemeCode}"><i class="fas fa-exchange-alt me-1"></i>Move to ${SHORT_NAME[MOVE_TO[S.kind]]}</button>` : ""}</li>`).join("")}</ol>` : ""}
+          ${s.priority && MOVE_TO[S.kind] ? `<button type="button" class="btn btn-outline-primary cp-move-btn" data-action="move-open" data-id="${p._id}" data-code="${s.schemeCode}"><i class="fas fa-exchange-alt me-1"></i>Move to ${SHORT_NAME[MOVE_TO[S.kind]]}</button>` : ""}
+          <button type="button" class="cp-icon-btn danger" title="Remove scheme" data-action="rm-open" data-id="${p._id}" data-code="${s.schemeCode}"><i class="fas fa-trash-alt"></i></button></li>`).join("")}</ol>` : ""}
       ${hasRanks && unranked.length ? `<div class="mt-3"><div class="cp-subhead">Not prioritised · ${unranked.length}</div>
-        <div class="d-flex flex-wrap gap-2">${unranked.map((s) => `<span class="cp-chip" title="${esc(s.amcName)} · ${s.schemeCode}${s.reason ? ` · ${esc(s.reason)}` : ""}">${esc(s.schemeName)}${s.existingSips === "Pause" ? " · SIPs paused" : ""}</span>`).join("")}</div></div>` : ""}
+        <div class="d-flex flex-wrap gap-2">${unranked.map((s) => `<span class="cp-chip d-inline-flex align-items-center gap-2" title="${esc(s.amcName)} · ${s.schemeCode}${s.reason ? ` · ${esc(s.reason)}` : ""}">${esc(s.schemeName)}${s.existingSips === "Pause" ? " · SIPs paused" : ""}
+          <button type="button" class="btn-close" style="font-size:9px;" aria-label="Remove scheme" title="Remove scheme" data-action="rm-open" data-id="${p._id}" data-code="${s.schemeCode}"></button></span>`).join("")}</div></div>` : ""}
     </div>` : ""}
   </article>`;
 }
 
 /* ---------- Move between Core and Satellite ---------- */
 const MOVE_TO = { core: "satellite", satellite: "core" };
-const SHORT_NAME = { core: "Core", satellite: "Satellite" };
+const SHORT_NAME = { core: "Core", satellite: "Satellite", emergency: "Emergency" };
 
 // "Aditya Birla SL Technology Fund - Direct Plan - Growth" → "Aditya Birla SL Technology Fund"
 const fundName = (schemeName) => schemeName.split(" - ")[0];
@@ -821,6 +832,39 @@ function dropSchemes(kind, portfolio, isDropped) {
   const slots = KINDS[kind].slots(rest.length);
   portfolio.amcs = rest.map((s, i) => (s.priority ? { ...s, priority: slots[i] } : s));
   if (!portfolio.amcs.length) STORE[kind] = STORE[kind].filter((p) => p !== portfolio);
+}
+
+/* ---------- Remove a scheme from a saved portfolio ---------- */
+// A scheme that is its AMC's switch target can't be removed: the target must be changed first.
+function removeDialog() {
+  const p = STORE[S.kind].find((x) => x._id === S.remove.id);
+  const scheme = p.amcs.find((s) => s.schemeCode === S.remove.code);
+  const isTarget = S.kind in MOVE_TO && switchTarget(scheme.amcCode)?.schemeCode === scheme.schemeCode;
+  const head = `<div class="d-flex align-items-center gap-2 mb-3 small">${logo(scheme.amcCode, scheme.amcName)}<span class="cp-scheme-name">${esc(scheme.schemeName)}</span></div>`;
+  if (isTarget) {
+    return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
+      <h6 class="mb-2 text-danger"><i class="fas fa-exclamation-triangle me-1"></i>This scheme can't be removed</h6>${head}
+      <p class="small text-muted mb-3">It is the switch target for <strong>${esc(scheme.amcName)}</strong>. Choose another switch target for this AMC first,
+        then remove the scheme. If it is the AMC's only scheme in Core and Satellite, remove the AMC from Residual Portfolios → Edit instead.</p>
+      <div class="d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-sm btn-light" data-action="rm-cancel">Close</button>
+        <a href="#${SWITCH_PATH}" class="btn btn-sm btn-primary">Go to Switch Target</a></div></div></div>`;
+  }
+  return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
+    <h6 class="mb-2">Remove this scheme from ${SHORT_NAME[S.kind]} · ${esc(categoryLabelOf(p.classCode))}?</h6>${head}
+    <p class="small text-muted mb-3">${scheme.priority ? `It holds P${scheme.priority}; the schemes below it move up one place.` : "It has no priority, so other priorities stay the same."}
+      ${p.amcs.length === 1 ? " It is the last scheme here, so this portfolio will be deleted." : ""}</p>
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-sm btn-light" data-action="rm-cancel">Cancel</button>
+      <button type="button" class="btn btn-sm btn-danger" data-action="rm-confirm">Remove</button></div></div></div>`;
+}
+
+function removeScheme() {
+  const p = STORE[S.kind].find((x) => x._id === S.remove.id);
+  const scheme = p.amcs.find((s) => s.schemeCode === S.remove.code);
+  dropSchemes(S.kind, p, (s) => s.schemeCode === scheme.schemeCode);
+  S.remove = null;
+  toast(`${fundName(scheme.schemeName)} removed from ${SHORT_NAME[S.kind]}`);
 }
 
 function moveScheme() {
@@ -953,11 +997,12 @@ function residualMoveDialog() {
   const amc = AMCS.find((a) => a.amc_code === m.amcCode);
   const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
   const schemes = category ? schemesOf(amc, category) : [];
+  const chosen = schemes.find((s) => String(s.schemecode) === m.schemeCode);
   const field = (label, action, value, placeholder, options) => `<div class="mb-2">
     <label class="cp-field-label">${label}</label>
     <select class="form-select form-select-sm" data-action="${action}"><option value="">${placeholder}</option>
       ${options.map(([v, text]) => `<option value="${v}" ${String(v) === value ? "selected" : ""}>${esc(text)}</option>`).join("")}</select></div>`;
-  const ready = Boolean(m.schemeCode);
+  const ready = Boolean(chosen);
   return `<div class="cp-modal"><div class="cp-modal-box" role="dialog" aria-modal="true">
     <h6 class="d-flex align-items-center gap-2 mb-3">${logo(amc.amc_code, amc.amc_name)}Move ${esc(amc.amc_name)}</h6>
     <div class="mb-2"><label class="cp-field-label">Move to</label>
@@ -967,12 +1012,21 @@ function residualMoveDialog() {
     ${field("Asset type", "res-asset", m.assetType, "Select asset type", ASSET_TYPES.map((t) => [t, t]))}
     ${m.assetType ? field("Category", "res-category", m.classCode, "Select category", CATEGORIES[m.assetType].map((c) => [c.classcode, categoryLabel(c)])) : ""}
     ${category && !schemes.length ? `<p class="small text-muted mb-2">This AMC has no scheme in this category.</p>` : ""}
-    ${schemes.length ? field("Scheme", "res-scheme", m.schemeCode, "Select scheme", schemes.map((s) => [s.schemecode, s.s_name])) : ""}
+    ${schemes.length ? `<div class="mb-2"><label class="cp-field-label">Scheme · all plans and options</label>
+      <p class="text-muted cp-xs mb-2">Choose the plan that takes priority P${nextPriority(m.to, category.classcode)}. The fund's other plans move with it, without a priority.</p>
+      ${schemes.map((s) => {
+        const on = s === chosen;
+        const along = chosen && !on && fundName(s.s_name) === fundName(chosen.s_name);
+        return `<label class="cp-amc mb-2 ${on ? "selected" : ""}">
+          <input type="radio" name="res-scheme" class="form-check-input m-0" value="${s.schemecode}" data-action="res-scheme" ${on ? "checked" : ""} />
+          <span class="cp-min-w-0 flex-grow-1"><span class="cp-scheme-name d-block small">${esc(s.s_name)}</span><span class="text-muted cp-xs">Code ${s.schemecode}</span></span>
+          ${on ? `<span class="cp-tag">P${nextPriority(m.to, category.classcode)}</span>` : along ? `<span class="text-muted cp-xs text-nowrap">Moves, no priority</span>` : ""}</label>`;
+      }).join("")}</div>` : ""}
     ${schemes.length && m.to === "satellite" ? `${field("Reason", "res-reason", m.reason, "Choose a reason", SATELLITE_REASONS.map((r) => [r, r]))}
       <div class="mb-2"><label class="cp-field-label">Existing SIPs</label>
         <select class="form-select form-select-sm ${m.sips === "Pause" ? "text-danger fw-semibold" : ""}" data-action="res-sips">
           ${["Continue", "Pause"].map((o) => `<option ${m.sips === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>` : ""}
-    ${schemes.length ? `<p class="small text-muted mb-0">Priority is set automatically: <strong>P${nextPriority(m.to, category.classcode)}</strong>, after the category's last priority.</p>` : ""}
+    ${schemes.length ? `<p class="small text-muted mb-0">P${nextPriority(m.to, category.classcode)} is the next priority after the category's last one.</p>` : ""}
     <div class="d-flex justify-content-end gap-2 mt-3">
       <button type="button" class="btn btn-sm btn-light" data-action="res-cancel">Cancel</button>
       <button type="button" class="btn btn-sm btn-primary" data-action="res-confirm" ${ready ? "" : "disabled"}>Move</button>
@@ -982,15 +1036,15 @@ function residualMoveDialog() {
 // The next free priority of a category: after its last one (Core P1, P3 … / Satellite P2, P4 …).
 const nextPriority = (kind, classCode) => slotsFor(kind, classCode).at(-1);
 
-// The chosen scheme takes the category's next priority. Its other plans come along without a priority,
+// The chosen plan takes the category's next priority; the fund's other plans come along without one,
 // as in Core ↔ Satellite moves. Satellite keeps the reason and Existing SIPs chosen in the dialog.
 function moveResidual() {
   const m = S.resMove;
   const amc = AMCS.find((a) => a.amc_code === m.amcCode);
   const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
   const schemes = schemesOf(amc, category);
-  const chosen = schemes.find((s) => String(s.schemecode) === m.schemeCode);
   const priority = nextPriority(m.to, category.classcode);
+  const chosen = schemes.find((s) => String(s.schemecode) === m.schemeCode);
   const added = schemes.filter((s) => fundName(s.s_name) === fundName(chosen.s_name)).map((s) => ({
     amcCode: amc.amc_code, amcName: amc.amc_name, schemeName: s.s_name, schemeCode: s.schemecode,
     priority: s === chosen ? priority : null,
@@ -1097,24 +1151,24 @@ STORE.riskTypes = [
   ["VH", "Very High Risk", "", "", 81, 100, "Very High", 2021],
 ].map(([code, name, appName, appDescription, from, to, maxRisk, clients]) => ({ _id: nextId(), code, name, appName, appDescription, from, to, maxRisk, clients }));
 
-const QUESTION_TYPES = ["Single choice", "Multi choice"];
-// How a multi-choice answer scores when the client picks several options.
-const MULTI_RULES = ["Lowest points count", "Highest points count", "Sum, up to the max"];
-// Capacity: how much risk the client can afford. Tolerance: how much risk they are willing to take.
-const DIMENSIONS = ["Capacity", "Tolerance"];
+// Every question is single choice. "Ask": the client answers it in the app. "Derived": it is not asked;
+// the answer is worked out from client data (e.g. the age range from the date of birth asked before
+// risk profiling), and its options and points still score it.
+const ANSWER_SOURCES = [["Ask", "Ask the client"], ["Derived", "Derive from data"]];
+const MAX_TOTAL_SCORE = 100; // the risk profile bands run 0–100
 
 // Seeded from the sheet: the client sees the same wording as the internal label until someone rewrites it.
-const seedQuestion = (text, dimension, options) => ({
-  _id: nextId(), text, label: text, type: "Single choice", multiRule: MULTI_RULES[0], dimension,
+const seedQuestion = (text, options, derivedFrom = "") => ({
+  _id: nextId(), text, label: text, source: derivedFrom ? "Derived" : "Ask", derivedFrom,
   options: options.map(([label, weightage]) => ({ label, weightage })),
 });
 STORE.questions = [
-  seedQuestion("Existing Loans & Liabilities", "Capacity", [["None", 10], ["Home Loan", 8], ["Car Loan", 5], ["Personal/Credit Cards/Others", 0]]),
-  seedQuestion("Investment Objective", "Tolerance", [["Parking Short Term Surplus", 3], ["Seeking returns better than FD Only", 5], ["Balanced - Protection + Growth", 8], ["Long Term Wealth Build", 10]]),
-  seedQuestion("If Market Falls by 20% what will you do with your investments", "Tolerance", [["Sale", 3], ["Partial Sale", 5], ["Hold", 8], ["Buy", 10]]),
-  seedQuestion("Stability of Income", "Capacity", [["Irregular/Seasonal", 3], ["Stable", 5], ["Stable + Irregular Growth", 8], ["Stable + Regular Growth", 10]]),
-  seedQuestion("Age", "Capacity", [["Less than 40", 10], ["40-50", 8], ["50-60", 5], ["Above 60", 3]]),
-  seedQuestion("Emergency Corpus", "Capacity", []),
+  seedQuestion("Existing Loans & Liabilities", [["None", 10], ["Home Loan", 8], ["Car Loan", 5], ["Personal/Credit Cards/Others", 0]]),
+  seedQuestion("Investment Objective", [["Parking Short Term Surplus", 3], ["Seeking returns better than FD Only", 5], ["Balanced - Protection + Growth", 8], ["Long Term Wealth Build", 10]]),
+  seedQuestion("If Market Falls by 20% what will you do with your investments", [["Sale", 3], ["Partial Sale", 5], ["Hold", 8], ["Buy", 10]]),
+  seedQuestion("Stability of Income", [["Irregular/Seasonal", 3], ["Stable", 5], ["Stable + Irregular Growth", 8], ["Stable + Regular Growth", 10]]),
+  seedQuestion("Age", [["Less than 40", 10], ["40-50", 8], ["50-60", 5], ["Above 60", 3]], "Date of birth"),
+  seedQuestion("Emergency Corpus", []),
 ];
 
 // "" or not a number → null, so empty fields are caught by validation.
@@ -1236,49 +1290,65 @@ function saveRiskType() {
 const maxWeight = (q) => (q.options.length ? Math.max(...q.options.map((o) => o.weightage)) : 0);
 
 function questionError(f) {
-  if (!f.text.trim()) return "Enter the question shown to the client.";
+  if (!f.text.trim()) return "Enter the question.";
   if (!f.label.trim()) return "Enter the internal label.";
-  if (!f.dimension) return "Choose a dimension.";
+  if (f.source === "Derived" && !f.derivedFrom.trim()) return "Enter the client data the answer is derived from.";
   if (f.options.length < 2) return "Add at least two options.";
   if (f.options.some((o) => !o.label.trim())) return "Every option needs a label.";
   if (f.options.some((o) => num(o.weightage) === null || num(o.weightage) < 0)) return "Every option needs points of 0 or more.";
+  // The highest points of every question add up to the maximum score, which can't pass 100.
+  const others = STORE.questions.filter((q) => q._id !== f._id).reduce((sum, q) => sum + maxWeight(q), 0);
+  const total = others + Math.max(...f.options.map((o) => num(o.weightage)));
+  if (total > MAX_TOTAL_SCORE) return `The maximum score would be ${total}. It can't go above ${MAX_TOTAL_SCORE}: other questions already use ${others}, so this question's highest points can be ${MAX_TOTAL_SCORE - others} at most.`;
   return "";
 }
 
+const answerTag = (q) => (q.source === "Derived"
+  ? `<span class="cp-tag" title="Not asked in the app">Derived from ${esc(q.derivedFrom)}</span>`
+  : `<span class="cp-chip">Asked in app</span>`);
+
 function renderQuestionnaire() {
-  const questions = STORE.questions;
+  // While arranging, the cards follow the unsaved order in S.order.
+  const arranging = Boolean(S.order);
+  const questions = arranging ? S.order.map((id) => STORE.questions.find((q) => q._id === id)) : STORE.questions;
+  const changed = arranging && S.order.join() !== STORE.questions.map((q) => q._id).join();
   const maxScore = questions.reduce((sum, q) => sum + maxWeight(q), 0);
-  let html = pageHeader("fa-clipboard-list", "Risk Profile Questionnaire",
-    `<button type="button" class="btn btn-primary cp-fetch-btn" data-action="q-add"><i class="fas fa-plus me-2"></i>Add question</button>`);
+  let html = pageHeader("fa-clipboard-list", "Risk Profile Questionnaire", arranging
+    ? `<div class="d-flex gap-2"><button type="button" class="btn btn-light" data-action="q-order-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary cp-fetch-btn" data-action="q-order-save" ${changed ? "" : "disabled"}><i class="fas fa-check me-2"></i>Save order</button></div>`
+    : `<div class="d-flex gap-2"><button type="button" class="btn btn-outline-primary" data-action="q-arrange" ${questions.length < 2 ? "disabled" : ""}><i class="fas fa-sort me-2"></i>Arrange order</button>
+        <button type="button" class="btn btn-primary cp-fetch-btn" data-action="q-add"><i class="fas fa-plus me-2"></i>Add question</button></div>`);
+  if (arranging) html += `<div class="alert alert-info small py-2"><i class="fas fa-info-circle me-1"></i>Use the arrows to change the order.
+    The new order is used only after you click <strong>Save order</strong>; Cancel keeps the current order.</div>`;
   html += `<div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-    <span class="text-muted small">Each answer adds its points to the score.</span>
-    <span class="cp-tag">${questions.length} questions · maximum score ${maxScore}</span></div>`;
+    <span class="text-muted small">Each answer adds its points to the score. The maximum score can't go above ${MAX_TOTAL_SCORE}.</span>
+    <span class="cp-tag ${maxScore > MAX_TOTAL_SCORE ? "text-danger" : ""}">${questions.length} questions · maximum score ${maxScore} / ${MAX_TOTAL_SCORE}</span></div>`;
   if (!questions.length) return html + card(`<div class="cp-empty">No questions yet.</div>`);
   return html + questions.map((q, i) => card(`
-    <div class="d-flex align-items-start gap-3 ${q.options.length ? "mb-3" : "mb-2"}">
+    <div class="d-flex align-items-start gap-3 ${q.options.length && !arranging ? "mb-3" : "mb-2"}">
       <span class="cp-q-num">Q${i + 1}</span>
       <div class="cp-min-w-0 flex-grow-1">
-        <div class="d-flex flex-wrap align-items-center gap-2"><h2 class="cp-q-title">${esc(q.text)}</h2>
-          <span class="cp-tag">${esc(q.dimension)}</span>
-          <span class="cp-chip">${esc(q.type)}${q.type === "Multi choice" ? ` · ${esc(q.multiRule)}` : ""}</span></div>
+        <div class="d-flex flex-wrap align-items-center gap-2"><h2 class="cp-q-title">${esc(q.text)}</h2>${answerTag(q)}</div>
         <p class="text-muted small mb-0 mt-1">${q.label !== q.text ? `Internal label: ${esc(q.label)} · ` : ""}${q.options.length} options · highest points ${maxWeight(q)}</p>
       </div>
-      <span class="text-nowrap">
-        <button type="button" class="cp-icon-btn" title="Edit question" data-action="q-edit" data-id="${q._id}"><i class="fas fa-pen"></i></button>
-        <button type="button" class="cp-icon-btn danger ms-1" title="Delete question" data-action="del-open" data-kind="questions" data-id="${q._id}"><i class="fas fa-trash-alt"></i></button></span>
+      <span class="text-nowrap">${arranging
+        ? `<button type="button" class="cp-icon-btn" title="Move up" data-action="q-up" data-index="${i}" ${i === 0 ? "disabled" : ""}><i class="fas fa-arrow-up"></i></button>
+          <button type="button" class="cp-icon-btn ms-1" title="Move down" data-action="q-down" data-index="${i}" ${i === questions.length - 1 ? "disabled" : ""}><i class="fas fa-arrow-down"></i></button>`
+        : `<button type="button" class="cp-icon-btn" title="Edit question" data-action="q-edit" data-id="${q._id}"><i class="fas fa-pen"></i></button>
+          <button type="button" class="cp-icon-btn danger ms-1" title="Delete question" data-action="del-open" data-kind="questions" data-id="${q._id}"><i class="fas fa-trash-alt"></i></button>`}</span>
     </div>
+    ${arranging ? "" : `
     ${q.options.length ? `<div class="cp-table-wrap"><table class="table cp-table align-middle mb-0">
       <thead><tr><th>Option</th><th style="width:130px">Points</th></tr></thead>
       <tbody>${q.options.map((o) => `<tr><td>${esc(o.label)}</td><td>${o.weightage}</td></tr>`).join("")}</tbody></table></div>`
-      : `<div class="cp-empty py-3">No options yet. Edit the question to add them.</div>`}`)).join("");
+      : `<div class="cp-empty py-3">No options yet. Edit the question to add them.</div>`}`}`)).join("");
 }
 
-// One select of the question form. "If several picked" is disabled for single-choice questions.
-const questionSelect = (id, field, label, value, options, disabled = false, placeholder = "") => `<div class="col-md-4">
-  <label class="cp-field-label" for="${id}">${label}</label>
-  <select id="${id}" class="form-select form-select-sm" data-action="q-field" data-field="${field}" ${disabled ? 'disabled title="Only for multi-choice questions"' : ""}>
-    ${placeholder ? `<option value="">${placeholder}</option>` : ""}
-    ${options.map((o) => `<option ${o === value ? "selected" : ""}>${o}</option>`).join("")}</select></div>`;
+function saveQuestionOrder() {
+  STORE.questions = S.order.map((id) => STORE.questions.find((q) => q._id === id));
+  S.order = null;
+  toast("Question order saved");
+}
 
 function questionDialog() {
   const f = S.qForm;
@@ -1286,13 +1356,15 @@ function questionDialog() {
   return `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
     <h6 class="mb-3">${f._id ? "Edit question" : "Add question"}</h6>
     <div class="cp-modal-scroll">
-      ${textField("q-text", "q-field", "text", "Question shown to the client", f.text)}
+      ${textField("q-text", "q-field", "text", f.source === "Derived" ? "Question (not shown in the app)" : "Question shown to the client", f.text)}
       ${textField("q-label", "q-field", "label", "Internal label (from the sheet)", f.label)}
-      <div class="row g-2 mb-2">
-        ${questionSelect("q-type", "type", "Type", f.type, QUESTION_TYPES)}
-        ${questionSelect("q-rule", "multiRule", "If several picked", f.multiRule, MULTI_RULES, f.type !== "Multi choice")}
-        ${questionSelect("q-dim", "dimension", "Dimension", f.dimension, DIMENSIONS, false, "Select dimension")}
+      <div class="row g-2">
+        <div class="col-md-4 mb-2"><label class="cp-field-label" for="q-source">Answer</label>
+          <select id="q-source" class="form-select form-select-sm" data-action="q-field" data-field="source">
+            ${ANSWER_SOURCES.map(([v, label]) => `<option value="${v}" ${f.source === v ? "selected" : ""}>${label}</option>`).join("")}</select></div>
+        ${f.source === "Derived" ? textField("q-derived", "q-field", "derivedFrom", "Derived from (client data)", f.derivedFrom, false, "col-md-8") : ""}
       </div>
+      ${f.source === "Derived" ? `<p class="small text-muted mb-2">Not asked in the app. The answer is worked out from client data, e.g. the age range from the date of birth asked before risk profiling. The options and points below still score it.</p>` : ""}
       <div class="d-flex gap-2 cp-field-label mt-2 mb-1"><span class="flex-grow-1">Option</span><span style="width:110px">Points</span><span style="width:30px"></span></div>
       ${f.options.map((o, i) => `<div class="d-flex align-items-center gap-2 mb-2">
         <input id="opt-label-${i}" type="text" class="form-control form-control-sm" placeholder="Option" data-action="q-opt-field" data-index="${i}" data-field="label" value="${esc(o.label)}" />
@@ -1307,7 +1379,7 @@ function questionDialog() {
 function saveQuestion() {
   const f = S.qForm;
   const body = {
-    text: f.text.trim(), label: f.label.trim(), type: f.type, multiRule: f.multiRule, dimension: f.dimension,
+    text: f.text.trim(), label: f.label.trim(), source: f.source, derivedFrom: f.source === "Derived" ? f.derivedFrom.trim() : "",
     options: f.options.map((o) => ({ label: o.label.trim(), weightage: num(o.weightage) })),
   };
   if (f._id) Object.assign(STORE.questions.find((q) => q._id === f._id), body);
@@ -1506,7 +1578,7 @@ function deleteDialog() {
   const what = DELETE_WHAT[S.del.kind];
   return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
     <h6 class="mb-2">Delete this ${what}?</h6>
-    <p class="small text-muted mb-3">${esc(item.name || item.text)}${item.clients ? `. ${item.clients.toLocaleString("en-IN")} clients have this risk profile today.` : ""}</p>
+    <p class="small text-muted mb-3">${esc(item.name || item.appName || item.text)}${item.clients ? `. ${item.clients.toLocaleString("en-IN")} clients have this risk profile today.` : ""}</p>
     <div class="d-flex justify-content-end gap-2">
       <button type="button" class="btn btn-sm btn-light" data-action="del-cancel">Cancel</button>
       <button type="button" class="btn btn-sm btn-danger" data-action="del-confirm">Delete</button></div></div></div>`;
@@ -1525,7 +1597,9 @@ function deleteItem() {
    named for clients and shown in the app and on the web.
    ===================================================================== */
 const REBALANCE_OPTIONS = ["Monthly", "Quarterly", "Half-yearly", "Yearly", "On drift (as needed)", "No rebalance"];
-const CHANNELS = [["app", "App"], ["web", "Web"]];
+// Character limits of the text shown to clients.
+const BASKET_LIMITS = { appName: 40, nudge: 60, shortDescription: 160, why: 500, who: 300 };
+const BASKET_LABELS = { appName: "Basket name", nudge: "Nudge", shortDescription: "Short description", why: "Philosophy", who: "Who it's for" };
 STORE.fixedBaskets = [];
 
 // Every scheme saved in a Core or Satellite portfolio: the pool a basket draws from.
@@ -1540,49 +1614,51 @@ function basketFundPool() {
 // Splits 100% evenly across funds; the first funds take the leftover points.
 const evenWeights = (funds) => funds.map((x, i) => ({ ...x, weight: String(Math.floor(100 / funds.length) + (i < 100 % funds.length ? 1 : 0)) }));
 
-const channelLabel = (channels) => CHANNELS.filter(([k]) => channels[k]).map(([, l]) => l).join(" + ") || "—";
-
 const blankBasket = () => ({
-  appName: "", name: "", suggestedName: "", funds: [],
-  horizon: HORIZONS[2], rebalance: REBALANCE_OPTIONS[3], channels: { app: true, web: true },
+  appName: "", nudge: "", shortDescription: "", funds: [],
+  horizon: HORIZONS[2], rebalance: REBALANCE_OPTIONS[3],
   why: "", who: "", fundSearch: "",
 });
 
-// A couple of baskets to start, using suggested names from the research sheet.
+// A couple of baskets to start.
 (function seedFixedBaskets() {
   const pool = basketFundPool().filter((s) => s.priority);
   const pick = (classCodes, n) => pool.filter((s) => classCodes.includes(Number(s.classCode))).slice(0, n);
-  const add = (b) => STORE.fixedBaskets.push({ _id: nextId(), channels: { app: true, web: true }, ...b, funds: evenWeights(b.funds).map((x) => ({ ...x, weight: num(x.weight) })) });
+  const add = (b) => STORE.fixedBaskets.push({ _id: nextId(), ...b, funds: evenWeights(b.funds).map((x) => ({ ...x, weight: num(x.weight) })) });
   add({
-    name: "Bluechip Core", appName: "Top - 100", suggestedName: "Top - 100",
+    appName: "Top - 100", nudge: "Steady growth from India's biggest companies",
+    shortDescription: "A low-churn mix of large-cap funds for long-term wealth building.",
     funds: pick([1, 7], 3), horizon: 5, rebalance: "Yearly",
     why: "A low-churn bedrock of large-cap funds built for steady long-term compounding.",
     who: "First-time equity investors who want stability over a 5-year-plus horizon.",
   });
   add({
-    name: "Liquidity Reserve", appName: "Cash Reserve", suggestedName: "Cash Reserve, Liquidity Plus",
-    funds: pick([10], 2), horizon: 1, rebalance: "No rebalance", channels: { app: true, web: false },
+    appName: "Cash Reserve", nudge: "Keep your emergency money ready",
+    shortDescription: "Liquid funds that keep cash safe and easy to withdraw.",
+    funds: pick([10], 2), horizon: 1, rebalance: "No rebalance",
     why: "Parks idle money in liquid funds for easy access at low risk.",
     who: "Clients setting aside an emergency corpus or short-term cash.",
   });
 })();
 
 function fbError(f) {
-  if (!f.appName.trim()) return "Enter the name shown in the app.";
-  if (!f.name.trim()) return "Enter the new basket name.";
+  if (!f.appName.trim()) return "Enter the basket name.";
+  if (!f.nudge.trim()) return "Enter the nudge.";
+  if (!f.shortDescription.trim()) return "Enter the short description.";
+  const tooLong = Object.keys(BASKET_LIMITS).find((k) => f[k].trim().length > BASKET_LIMITS[k]);
+  if (tooLong) return `${BASKET_LABELS[tooLong]} can be ${BASKET_LIMITS[tooLong]} characters at most.`;
   if (!f.funds.length) return "Pick at least one fund from Core or Satellite.";
   if (f.funds.some((x) => num(x.weight) === null || num(x.weight) < 0 || num(x.weight) > 100)) return "Every fund's weight must be a number from 0 to 100.";
   const total = f.funds.reduce((sum, x) => sum + num(x.weight), 0);
   if (total !== 100) return `Fund weights add up to ${total}%. They must add up to 100%.`;
-  if (!CHANNELS.some(([k]) => f.channels[k])) return "Choose at least one of App or Web.";
   return "";
 }
 
 function saveFixed() {
   const f = S.form;
   const body = {
-    appName: f.appName.trim(), name: f.name.trim(), suggestedName: f.suggestedName.trim(),
-    funds: f.funds.map((x) => ({ ...x, weight: num(x.weight) })), horizon: Number(f.horizon), rebalance: f.rebalance, channels: { ...f.channels },
+    appName: f.appName.trim(), nudge: f.nudge.trim(), shortDescription: f.shortDescription.trim(),
+    funds: f.funds.map((x) => ({ ...x, weight: num(x.weight) })), horizon: Number(f.horizon), rebalance: f.rebalance,
     why: f.why.trim(), who: f.who.trim(),
   };
   if (f._id) Object.assign(STORE.fixedBaskets.find((b) => b._id === f._id), body);
@@ -1608,31 +1684,35 @@ function renderFixedList() {
       <span class="page-title-icon bg-gradient-primary text-white rounded-circle flex-shrink-0"><i class="fas fa-box-open"></i></span>
       <span class="cp-min-w-0 flex-grow-1">
         <span class="cp-portfolio-title d-block text-truncate">${esc(b.appName)}</span>
-        <span class="text-muted cp-xs">${esc(b.name)}${b.suggestedName ? ` · sheet: ${esc(b.suggestedName)}` : ""}</span>
+        <span class="text-muted cp-xs">${esc(b.nudge)}</span>
       </span>
       <button type="button" class="cp-icon-btn" title="Edit" data-action="fb-edit" data-id="${b._id}"><i class="fas fa-pen"></i></button>
       <button type="button" class="cp-icon-btn danger ms-1" title="Delete" data-action="del-open" data-kind="fixedBaskets" data-id="${b._id}"><i class="fas fa-trash-alt"></i></button>
     </div>
     <div class="cp-row-body">
+      ${b.shortDescription ? `<p class="small mb-2">${esc(b.shortDescription)}</p>` : ""}
       <div class="d-flex flex-wrap gap-2 mb-2">
         <span class="cp-tag">${b.funds.length} ${b.funds.length === 1 ? "fund" : "funds"}</span>
         <span class="cp-tag">Horizon ${yearsLabel(b.horizon)}</span>
         <span class="cp-tag">Rebalance: ${esc(b.rebalance)}</span>
-        <span class="cp-tag">${channelLabel(b.channels)}</span>
       </div>
       <div class="d-flex flex-wrap gap-2">${b.funds.map((f) => `<span class="cp-chip d-inline-flex align-items-center gap-2">${logo(f.amcCode, f.amcName)}${esc(fundName(f.schemeName))} · ${f.weight}%</span>`).join("") || `<span class="text-muted small">No funds</span>`}</div>
-      ${b.why ? `<p class="small mb-0 mt-2"><strong>Why:</strong> ${esc(b.why)}</p>` : ""}
+      ${b.why ? `<p class="small mb-0 mt-2"><strong>Philosophy:</strong> ${esc(b.why)}</p>` : ""}
       ${b.who ? `<p class="small mb-0 mt-1"><strong>Who:</strong> ${esc(b.who)}</p>` : ""}
     </div>
   </article>`).join("")}</div>`;
   return html + `<p class="text-muted small mt-3 mb-0">${baskets.length} ${baskets.length === 1 ? "basket" : "baskets"}</p>`;
 }
 
-// Name input with a one-line hint under it.
-const nameField = (id, field, label, value, hint) => `
-  <label class="cp-field-label" for="${id}">${label}</label>
-  <input id="${id}" type="text" class="form-control form-control-sm" data-action="fb-field" data-field="${field}" value="${esc(value)}" />
-  ${hint ? `<span class="text-muted cp-xs d-block mt-1">${hint}</span>` : ""}`;
+// Text input (or textarea when `rows` is given) with its character limit, a hint and a live count.
+const limitedField = (id, field, value, hint, placeholder = "", rows = 0) => {
+  const max = BASKET_LIMITS[field];
+  const attrs = `id="${id}" class="form-control form-control-sm" maxlength="${max}" placeholder="${esc(placeholder)}" data-action="fb-field" data-field="${field}"`;
+  return `<label class="cp-field-label" for="${id}">${BASKET_LABELS[field]}</label>
+  ${rows ? `<textarea ${attrs} rows="${rows}">${esc(value)}</textarea>` : `<input type="text" ${attrs} value="${esc(value)}" />`}
+  <div class="d-flex justify-content-between gap-2 mt-1"><span class="text-muted cp-xs">${hint}</span>
+    <span class="cp-xs text-nowrap ${value.length >= max ? "text-danger" : "text-muted"}">${value.length} / ${max}</span></div>`;
+};
 
 function renderFixedForm() {
   const f = S.form;
@@ -1649,9 +1729,9 @@ function renderFixedForm() {
 
   html += card(stepHead(1, "Basket details", "How the basket is named and shown to clients.") + `
     <div class="row g-3">
-      <div class="col-md-6">${nameField("fb-appname", "appName", "Name in app", f.appName, "Shown to clients in the app and on the web.")}</div>
-      <div class="col-md-6">${nameField("fb-name", "name", "New basket", f.name, "The basket's new internal name.")}</div>
-      <div class="col-md-6">${nameField("fb-suggested", "suggestedName", "Suggested name (sheet)", f.suggestedName, "Research-sheet suggestion, for reference.")}</div>
+      <div class="col-md-6">${limitedField("fb-appname", "appName", f.appName, "Shown to clients in the app and on the web.")}</div>
+      <div class="col-md-6">${limitedField("fb-nudge", "nudge", f.nudge, "A one-line hook that invites clients to look.", "e.g. Keep your emergency money ready")}</div>
+      <div class="col-12">${limitedField("fb-short", "shortDescription", f.shortDescription, "A sentence or two on what the basket holds.", "What this basket holds, in short", 2)}</div>
       <div class="col-md-3 col-6">
         <label class="cp-field-label" for="fb-horizon">Ideal horizon (years)</label>
         <select id="fb-horizon" class="form-select form-select-sm" data-action="fb-field" data-field="horizon">
@@ -1661,12 +1741,6 @@ function renderFixedForm() {
         <label class="cp-field-label" for="fb-rebalance">Rebalance</label>
         <select id="fb-rebalance" class="form-select form-select-sm" data-action="fb-field" data-field="rebalance">
           ${REBALANCE_OPTIONS.map((o) => `<option ${f.rebalance === o ? "selected" : ""}>${o}</option>`).join("")}</select>
-      </div>
-      <div class="col-12">
-        <label class="cp-field-label">For which</label>
-        <div class="d-flex gap-4">${CHANNELS.map(([k, label]) => `<label class="form-check mb-0">
-          <input type="checkbox" class="form-check-input" data-action="fb-channel" data-field="${k}" ${f.channels[k] ? "checked" : ""} />
-          <span class="form-check-label small">${label}</span></label>`).join("")}</div>
       </div>
     </div>`);
 
@@ -1710,11 +1784,9 @@ function renderFixedForm() {
     ${totalOk ? "" : `<p class="small text-danger mb-0 mt-2">SIP allocation adds up to ${totalWeight}%. Adjust the weights so the total is 100%.</p>`}`
     : `<div class="cp-empty py-3">Pick funds above to see how the SIP splits.</div>`));
 
-  html += card(stepHead(4, "Positioning", "Why this basket exists and who it suits.") + `
-    <div class="mb-3"><label class="cp-field-label" for="fb-why">Why this basket</label>
-      <textarea id="fb-why" rows="2" class="form-control form-control-sm" placeholder="What this basket is built to do" data-action="fb-field" data-field="why">${esc(f.why)}</textarea></div>
-    <div class="mb-0"><label class="cp-field-label" for="fb-who">Who it's for</label>
-      <textarea id="fb-who" rows="2" class="form-control form-control-sm" placeholder="The kind of client this suits" data-action="fb-field" data-field="who">${esc(f.who)}</textarea></div>`);
+  html += card(stepHead(4, "Positioning", "The basket's philosophy and who it suits.") + `
+    <div class="mb-3">${limitedField("fb-why", "why", f.why, "Optional. The thinking behind the basket.", "What this basket is built to do", 3)}</div>
+    <div class="mb-0">${limitedField("fb-who", "who", f.who, "Optional. The kind of client it suits.", "The kind of client this suits", 2)}</div>`);
 
   if (f.dirty && error) html += `<p class="small text-danger">${esc(error)}</p>`;
   html += `<div class="d-flex justify-content-end gap-2 mb-4">${cancelBtn}${saveBtn}</div>`;
@@ -1735,7 +1807,7 @@ function render() {
     "risk-types": renderRiskTypes, questionnaire: renderQuestionnaire, "risk-horizon": renderRiskHorizon,
     fixed: renderFixed,
   };
-  document.getElementById("content").innerHTML = pages[S.page]() + (S.move ? moveDialog() : "") + (S.resMove ? residualMoveDialog() : "") + (S.amcEdit ? amcEditDialog() : "") + (S.open && S.page === "switch" ? switchPane() : "")
+  document.getElementById("content").innerHTML = pages[S.page]() + (S.move ? moveDialog() : "") + (S.resMove ? residualMoveDialog() : "") + (S.remove ? removeDialog() : "") + (S.amcEdit ? amcEditDialog() : "") + (S.open && S.page === "switch" ? switchPane() : "")
     + (S.typeForm ? riskTypeDialog() : "") + (S.qForm ? questionDialog() : "") + (S.cell ? riskHorizonDialog() : "") + (S.del ? deleteDialog() : "");
 
   if (focusId && focused.matches('input[type="search"], input[type="text"], textarea')) {
@@ -1821,7 +1893,22 @@ const ACTIONS = {
   "rt-field": (el) => { S.typeForm = { ...S.typeForm, [el.dataset.field]: el.value, dirty: true }; },
   "rt-cancel": () => { S.typeForm = null; },
   "rt-save": () => api(saveRiskType),
-  "q-add": () => { S.qForm = { text: "", label: "", type: QUESTION_TYPES[0], multiRule: MULTI_RULES[0], dimension: "", options: [{ label: "", weightage: "" }, { label: "", weightage: "" }] }; },
+  "q-add": () => { S.qForm = { text: "", label: "", source: "Ask", derivedFrom: "", options: [{ label: "", weightage: "" }, { label: "", weightage: "" }] }; },
+  "q-arrange": () => { S.order = STORE.questions.map((q) => q._id); },
+  "q-up": (el) => {
+    const i = Number(el.dataset.index);
+    const order = [...S.order];
+    [order[i - 1], order[i]] = [order[i], order[i - 1]];
+    S.order = order;
+  },
+  "q-down": (el) => {
+    const i = Number(el.dataset.index);
+    const order = [...S.order];
+    [order[i], order[i + 1]] = [order[i + 1], order[i]];
+    S.order = order;
+  },
+  "q-order-cancel": () => { S.order = null; },
+  "q-order-save": () => api(saveQuestionOrder),
   "q-edit": (el) => {
     const q = STORE.questions.find((x) => x._id === el.dataset.id);
     S.qForm = { ...q, options: q.options.map((o) => ({ ...o })) };
@@ -1855,11 +1942,10 @@ const ACTIONS = {
   "fb-new": () => { S.form = blankBasket(); window.scrollTo(0, 0); },
   "fb-edit": (el) => {
     const b = STORE.fixedBaskets.find((x) => x._id === el.dataset.id);
-    S.form = { ...b, channels: { ...b.channels }, funds: b.funds.map((x) => ({ ...x, weight: String(x.weight) })), fundSearch: "", dirty: false };
+    S.form = { ...b, funds: b.funds.map((x) => ({ ...x, weight: String(x.weight) })), fundSearch: "", dirty: false };
     window.scrollTo(0, 0);
   },
   "fb-field": (el) => { S.form = { ...S.form, [el.dataset.field]: el.value, dirty: true }; },
-  "fb-channel": (el) => { S.form = { ...S.form, channels: { ...S.form.channels, [el.dataset.field]: el.checked }, dirty: true }; },
   "fb-fund-search": (el) => { S.form = { ...S.form, fundSearch: el.value }; },
   "fb-fund-toggle": (el) => {
     const code = el.dataset.code;
@@ -1892,6 +1978,9 @@ const ACTIONS = {
   "res-asset": (el) => { S.resMove = { ...S.resMove, assetType: el.value, classCode: "", schemeCode: "" }; },
   "res-category": (el) => { S.resMove = { ...S.resMove, classCode: el.value, schemeCode: "" }; },
   "res-scheme": (el) => { S.resMove = { ...S.resMove, schemeCode: el.value }; },
+  "rm-open": (el) => { S.remove = { id: el.dataset.id, code: Number(el.dataset.code) }; },
+  "rm-cancel": () => { S.remove = null; },
+  "rm-confirm": () => api(removeScheme),
   "res-reason": (el) => { S.resMove = { ...S.resMove, reason: el.value }; },
   "res-sips": (el) => { S.resMove = { ...S.resMove, sips: el.value }; },
   "res-confirm": () => api(moveResidual),
