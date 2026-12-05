@@ -350,7 +350,9 @@ const editState = (portfolio) => {
     if (el.priority) priorities[el.schemeCode] = el.priority;
     if (el.reason || el.existingSips) prefs[el.schemeCode] = { reason: el.reason || "", reasonText: el.reasonText || "", sips: el.existingSips || "Pause" };
   });
-  return { amcCodes: [...new Set(portfolio.amcs.map((el) => el.amcCode))], priorities, prefs };
+  // picks: the one plan chosen per AMC (Emergency Funds).
+  const picks = Object.fromEntries(portfolio.amcs.map((el) => [el.amcCode, el.schemeCode]));
+  return { amcCodes: [...new Set(portfolio.amcs.map((el) => el.amcCode))], priorities, prefs, picks };
 };
 
 
@@ -422,7 +424,9 @@ const reasonLabel = (s) => (s.reason === OTHER ? s.reasonText || OTHER : s.reaso
 
 function seedPortfolio(kind, classCode, amcCount) {
   const category = ALL_CATEGORIES.find((c) => c.classcode === classCode);
-  const groups = getSchemes(AMC_LISTS[kind](classCode).map((a) => a.amc_code), classCode).filter((g) => g.schemes.some((s) => canPrioritise(s.s_name))).slice(0, amcCount);
+  let groups = getSchemes(AMC_LISTS[kind](classCode).map((a) => a.amc_code), classCode).filter((g) => g.schemes.some((s) => canPrioritise(s.s_name))).slice(0, amcCount);
+  // Emergency Funds hold one plan per fund: its first regular plan here.
+  if (KINDS[kind].noPriority) groups = groups.map((g) => ({ ...g, schemes: [g.schemes.find((s) => canPrioritise(s.s_name))] }));
   const slots = KINDS[kind].slots(groups.length);
   const priorities = {};
   // A regular plan of each AMC takes a priority; the last AMC of the larger seeds is left without one,
@@ -456,6 +460,7 @@ function api(next) {
 
 let toastTimer;
 function toast(message) {
+  lastToast = message;
   const el = document.getElementById("toast");
   el.querySelector("span").textContent = message;
   el.classList.add("show");
@@ -480,12 +485,18 @@ function onRoute() {
   document.body.classList.remove("toggle-sidebar");
 
   const kind = Object.keys(KINDS).find((k) => [KINDS[k].path, KINDS[k].editPath, KINDS[k].listPath].includes(path));
-  if (!kind && ![SWITCH_PATH, RISK_TYPES_PATH, QUESTIONNAIRE_PATH, RISK_HORIZON_PATH, FIXED_BASKET_PATH, TAX_PATH, CATEGORY_SETTINGS_PATH, REASONS_PATH].includes(path)) return navigate(KINDS.core.listPath);
+  if (!kind && ![SWITCH_PATH, RISK_TYPES_PATH, QUESTIONNAIRE_PATH, RISK_HORIZON_PATH, FIXED_BASKET_PATH, TAX_PATH, CATEGORY_SETTINGS_PATH, REASONS_PATH, TOTP_PATH, EMAIL_PATH, AUDIT_PATH].includes(path)) return navigate(KINDS.core.listPath);
 
   if (path === TAX_PATH) {
     S = { page: "tax", taxForm: null, del: null };
   } else if (path === CATEGORY_SETTINGS_PATH) {
     S = { page: "category-settings", bulk: {} };
+  } else if (path === TOTP_PATH) {
+    S = { page: "totp", setup: null };
+  } else if (path === EMAIL_PATH) {
+    S = { page: "email", emailChange: null };
+  } else if (path === AUDIT_PATH) {
+    S = { page: "audit", auditSearch: "", auditArea: "" };
   } else if (path === REASONS_PATH) {
     S = { page: "reasons", reasonForm: null, del: null };
   } else if (path === RISK_HORIZON_PATH) {
@@ -624,7 +635,7 @@ function startBuilder(kind, editing) {
     page: "builder", kind, editing,
     assetType: "", categories: [], classCode: editing ? String(editing.classCode) : "",
     amcs: [], amcSearch: "", selectedAmcCodes: initial?.amcCodes || [],
-    amcGroups: [], emptyAmcNames: [], priorities: initial?.priorities || {}, prefs: initial?.prefs || {},
+    amcGroups: [], emptyAmcNames: [], priorities: initial?.priorities || {}, prefs: initial?.prefs || {}, picks: initial?.picks || {},
     schemeSearch: "", prioritisedOnly: false, collapsed: [], flash: null,
   };
   // When editing, the category is known, so its AMCs and the saved AMCs' schemes load straight away.
@@ -658,9 +669,12 @@ function renderBuilder() {
     });
   }
   if (S.amcGroups.length && k.noPriority) {
+    const missing = S.amcGroups.filter((g) => !S.picks[g.amcCode]).length;
     html += card(
-      stepHead(4, "Review schemes", "Every scheme listed here is saved. Emergency funds have no priorities.") + schemesTable(slots) +
-      `<div class="d-flex justify-content-end mt-3"><button type="button" class="btn btn-primary cp-fetch-btn" data-action="save">
+      stepHead(4, "Choose a plan for each fund", "Every plan of the fund is listed. Pick the one plan that goes into Emergency Funds. Emergency funds have no priorities.") + planPicker() +
+      `<div class="d-flex justify-content-end align-items-center gap-3 mt-3">
+        ${missing ? `<span class="small text-danger">Choose a plan for ${missing} more ${missing === 1 ? "fund" : "funds"} to save.</span>` : ""}
+        <button type="button" class="btn btn-primary cp-fetch-btn" data-action="save" ${missing ? "disabled" : ""}>
         <i class="fas fa-check-circle me-2"></i>Save</button></div>`);
   } else if (S.amcGroups.length) {
     html += card(
@@ -699,6 +713,20 @@ const prefCells = (code) => {
   return `<td>${reasonInput(pref, "set-reason", "set-reason-text", `reason-text-${code}`, attrs)}</td>
     <td>${ordersSelect(pref.sips || "Pause", "set-sips", attrs)}</td>`;
 };
+
+// Emergency Funds: every plan of each AMC's fund, as radios; exactly one per fund is saved.
+function planPicker() {
+  return `<div class="row g-3">${S.amcGroups.map((g) => `<div class="col-lg-6"><div class="cp-prio-box h-100">
+    <div class="d-flex align-items-center gap-2 mb-2">${logo(g.amcCode, g.amcName)}<span class="fw-semibold">${esc(fundName(g.schemes[0].s_name))}</span>
+      ${S.picks[g.amcCode] ? `<span class="cp-tag ms-auto">Plan chosen</span>` : `<span class="cp-needed ms-auto">Choose a plan</span>`}</div>
+    ${g.schemes.map((s) => {
+      const on = String(S.picks[g.amcCode]) === String(s.schemecode);
+      return `<label class="cp-amc mb-2 ${on ? "selected" : ""}" style="height:auto">
+        <input type="radio" name="pick-${g.amcCode}" class="form-check-input m-0" ${on ? "checked" : ""} data-action="pick-plan" data-amc="${g.amcCode}" data-code="${s.schemecode}" />
+        <span class="cp-min-w-0 flex-grow-1"><span class="cp-scheme-name d-block small">${esc(s.s_name.split(" - ").slice(1).join(" - ") || s.s_name)}</span>
+          <span class="text-muted cp-xs">Code ${s.schemecode}</span></span></label>`;
+    }).join("")}</div></div>`).join("")}</div>`;
+}
 
 function schemesTable(slots) {
   const query = S.schemeSearch.trim().toLowerCase();
@@ -794,16 +822,37 @@ function prioritySlots(slots, wide = false) {
     </div></div>`;
 }
 
+// Lines for the log and mail: what a builder save changes. A new entry lists its prioritised schemes.
+function builderChanges(ed, body) {
+  const prio = (s) => (s?.priority ? `P${s.priority}` : "no priority");
+  const lines = [`${body.amcs.length} schemes, ${body.amcs.filter((s) => s.priority).length} prioritised`];
+  if (!ed) return [...lines, ...body.amcs.filter((s) => s.priority).map((s) => `P${s.priority}: ${s.schemeName}`)];
+  const before = Object.fromEntries(ed.amcs.map((s) => [s.schemeCode, s]));
+  body.amcs.forEach((s) => {
+    const old = before[s.schemeCode];
+    if (!old) lines.push(`Added: ${s.schemeName} (${prio(s)})`);
+    else if (old.priority !== s.priority) lines.push(`Priority: ${s.schemeName} ${prio(old)} → ${prio(s)}`);
+    if (old && s.reason !== undefined && (reasonLabel(old) !== reasonLabel(s) || old.existingSips !== s.existingSips)) {
+      lines.push(`${s.schemeName}: reason ${reasonLabel(s) || "none"}, recurring orders ${s.existingSips}`);
+    }
+  });
+  ed.amcs.filter((s) => !body.amcs.some((n) => n.schemeCode === s.schemeCode)).forEach((s) => lines.push(`Removed: ${s.schemeName}`));
+  return lines.length > 1 ? lines : [...lines, "No scheme or priority changes"];
+}
+
 function saveBuilder() {
   const k = KINDS[S.kind];
   const ed = S.editing;
   const selected = ed || S.categories.find((c) => String(c.classcode) === S.classCode);
   if (!ed && isAdded(S.kind, selected.classcode)) return toast(`${categoryLabel(selected)} is already added. Edit it from the list.`);
+  const groups = KINDS[S.kind].noPriority
+    ? S.amcGroups.map((g) => ({ ...g, schemes: g.schemes.filter((s) => String(s.schemecode) === String(S.picks[g.amcCode])) }))
+    : S.amcGroups;
   const body = buildBody({
-    category: selected.category, classCode: ed ? ed.classCode : selected.classcode, amcGroups: S.amcGroups, priorities: S.priorities,
+    category: selected.category, classCode: ed ? ed.classCode : selected.classcode, amcGroups: groups, priorities: S.priorities,
     prefs: S.kind === "satellite" ? S.prefs : null,
   });
-  api(() => {
+  secure(k.title, `${ed ? "Updated" : "Added"} ${k.title} · ${categoryLabelOf(body.classCode)}`, builderChanges(ed, body), () => {
     let id;
     if (ed) {
       id = ed._id;
@@ -945,6 +994,13 @@ function addToCategory(kind, category, classCode, schemes) {
   else target.amcs = ordered([...target.amcs, ...schemes]);
 }
 
+const moveDetails = (m, toKind, plans, from) => [
+  from,
+  `Plans: ${plans.map((s) => s.schemeName).join("; ") || "none (already there)"}`,
+  m.prio === "set" ? `Priority: P${m.prioSlot} on ${plans.find((s) => String(s.schemeCode) === String(m.prioPlan))?.schemeName}` : "Priority: skipped",
+  ...(toKind === "satellite" ? [`Reason: ${m.reason ? (m.reason === OTHER ? `Other – ${m.reasonText.trim()}` : m.reason) : "none"}`, `Existing recurring orders: ${m.sips}`] : []),
+];
+
 function moveDialog() {
   const { from, scheme, toKind, moving } = movePlan();
   const ready = moveReady(S.move, toKind);
@@ -976,24 +1032,35 @@ function dropSchemes(kind, portfolio, isDropped) {
 
 /* ---------- Remove a scheme from a saved portfolio ---------- */
 // A scheme that is its AMC's switch target can't be removed: the target must be changed first.
+// Removing a scheme removes every plan of its fund (Direct/Regular, Growth/IDCW), with or without a priority.
+function removedPlans(p, scheme) {
+  return p.amcs.filter((s) => s.amcCode === scheme.amcCode && fundName(s.schemeName) === fundName(scheme.schemeName));
+}
+
 function removeDialog() {
   const p = STORE[S.kind].find((x) => x._id === S.remove.id);
   const scheme = p.amcs.find((s) => s.schemeCode === S.remove.code);
-  const isTarget = S.kind in MOVE_TO && switchTarget(scheme.amcCode)?.schemeCode === scheme.schemeCode;
+  const plans = removedPlans(p, scheme);
+  const held = plans.find((s) => s.priority);
+  // Blocked if any plan of the fund is its AMC's switch target.
+  const targetCode = S.kind in MOVE_TO && switchTarget(scheme.amcCode)?.schemeCode;
+  const isTarget = plans.some((s) => s.schemeCode === targetCode);
   const head = `<div class="d-flex align-items-center gap-2 mb-3 small">${logo(scheme.amcCode, scheme.amcName)}<span class="cp-scheme-name">${esc(scheme.schemeName)}</span></div>`;
   if (isTarget) {
     return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
-      <h6 class="mb-2 text-danger"><i class="fas fa-exclamation-triangle me-1"></i>This scheme can't be removed</h6>${head}
-      <p class="small text-muted mb-3">It is the switch target for <strong>${esc(scheme.amcName)}</strong>. Choose another switch target for this AMC first,
+      <h6 class="mb-2 text-danger"><i class="fas fa-exclamation-triangle me-1"></i>This fund can't be removed</h6>${head}
+      <p class="small text-muted mb-3">A plan of this fund is the switch target for <strong>${esc(scheme.amcName)}</strong>. Choose another switch target for this AMC first,
         then remove the scheme. If it is the AMC's only scheme in Satisfactory and Underwatch, remove the AMC from Residual AMCs → Edit instead.</p>
       <div class="d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-sm btn-light" data-action="rm-cancel">Close</button>
         <a href="#${SWITCH_PATH}" class="btn btn-sm btn-primary">Go to Switch Target</a></div></div></div>`;
   }
   return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
-    <h6 class="mb-2">Remove this scheme from ${SHORT_NAME[S.kind]} · ${esc(categoryLabelOf(p.classCode))}?</h6>${head}
-    <p class="small text-muted mb-3">${scheme.priority ? `It holds P${scheme.priority}; the schemes below it move up one place.` : "It has no priority, so other priorities stay the same."}
-      ${p.amcs.length === 1 ? " It is the last scheme here, so the whole entry will be deleted." : ""}</p>
+    <h6 class="mb-2">Remove ${plans.length > 1 ? "this fund's plans" : "this scheme"} from ${SHORT_NAME[S.kind]} · ${esc(categoryLabelOf(p.classCode))}?</h6>
+    ${plans.length > 1 ? `<p class="small mb-1">All ${plans.length} plans of this fund are removed:</p>
+      <ol class="cp-rank mb-3">${plans.map((s) => `<li class="cp-rank-item small">${logo(s.amcCode, s.amcName)}<span class="cp-scheme-name flex-grow-1">${esc(s.schemeName)}</span>${s.priority ? `<span class="cp-tag">P${s.priority}</span>` : ""}</li>`).join("")}</ol>` : head}
+    <p class="small text-muted mb-3">${held ? `${esc(held.schemeName)} holds P${held.priority}; the schemes below it move up one place.` : "No plan of it has a priority, so other priorities stay the same."}
+      ${p.amcs.length === plans.length ? " Nothing else is left here, so the whole entry will be deleted." : ""}</p>
     <div class="d-flex justify-content-end gap-2">
       <button type="button" class="btn btn-sm btn-light" data-action="rm-cancel">Cancel</button>
       <button type="button" class="btn btn-sm btn-danger" data-action="rm-confirm">Remove</button></div></div></div>`;
@@ -1002,7 +1069,8 @@ function removeDialog() {
 function removeScheme() {
   const p = STORE[S.kind].find((x) => x._id === S.remove.id);
   const scheme = p.amcs.find((s) => s.schemeCode === S.remove.code);
-  dropSchemes(S.kind, p, (s) => s.schemeCode === scheme.schemeCode);
+  const codes = removedPlans(p, scheme).map((s) => s.schemeCode);
+  dropSchemes(S.kind, p, (s) => codes.includes(s.schemeCode));
   S.remove = null;
   toast(`${fundName(scheme.schemeName)} removed from ${SHORT_NAME[S.kind]}`);
 }
@@ -1480,11 +1548,6 @@ function saveCategorySetting(categories, field, value) {
    The title and description are shown in the app. "Other" is always offered too and can't be edited here.
    ===================================================================== */
 const REASONS_PATH = "/settings/underwatch-reasons";
-const SETTINGS_NAV = [
-  [TAX_PATH, "fa-percent", "Tax Settings"],
-  [CATEGORY_SETTINGS_PATH, "fa-sliders-h", "Category Settings"],
-  [REASONS_PATH, "fa-comment-dots", "Underwatch Reasons"],
-];
 const REASON_LIMITS = { title: 60, description: 200 };
 
 // Underwatch schemes that use a reason, so the page can show where it is in use.
@@ -1543,6 +1606,224 @@ function saveReason() {
   S.reasonForm = null;
   toast(f._id ? "Reason updated" : "Reason added");
 }
+
+/* =====================================================================
+   Critical changes: each one waits for a 6-digit TOTP code from the authenticator app, then runs,
+   is written to the audit log and is mailed to the research head (cc as set in Settings → Email Settings).
+   Prototype only: the TOTP is a stand-in for the real RFC 6238 check, its current code is shown as a demo
+   hint, and the mail is not really sent.
+   ===================================================================== */
+STORE.security = { secret: "JBSWY3DPEHPK3PXP", device: "Authenticator app", configuredOn: "2026-11-02T10:15:00+05:30" };
+STORE.mail = { head: "research.head@bfccapital.com", cc: "sunilgupta@bfccapital.com" };
+const ACTOR = "Research Admin"; // the signed-in user, in the real app
+
+const totpStep = () => Math.floor(Date.now() / 30000);
+// Stand-in for TOTP: six digits from the secret and the 30-second step.
+const totpFor = (secret, step = totpStep()) => {
+  let h = 2166136261;
+  for (const c of `${secret}:${step}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return String(h % 1000000).padStart(6, "0");
+};
+// The current code, or the one just before it, to allow for a few seconds of clock drift.
+const totpValid = (code, secret = STORE.security.secret) => [0, -1].some((d) => totpFor(secret, totpStep() + d) === code);
+const randomSecret = () => Array.from({ length: 16 }, () => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[Math.floor(Math.random() * 32)]).join("");
+
+// Append-only audit log: entries are frozen and there is no way to change or remove one.
+const AUDIT = (() => {
+  const log = [];
+  return {
+    append: (entry) => { log.push(Object.freeze({ id: log.length + 1, ...entry, details: Object.freeze([...entry.details]) })); },
+    all: () => log.slice(),
+  };
+})();
+[
+  ["2026-12-01T10:12:00+05:30", "Satisfactory", "Updated Satisfactory · Large Cap Fund", ["Priorities changed: SBI Large Cap Fund - Regular Plan - Growth P3 → P1"]],
+  ["2026-12-02T15:40:00+05:30", "Tax Settings", "Updated tax rule · Equity-Oriented Funds", ["LTCG: 12.5% after the first ₹1,25,000 a year tax-free"]],
+  ["2026-12-03T11:05:00+05:30", "Switch Target", "Changed switch target · HDFC MF", ["New target: HDFC Mid Cap Fund - Regular Plan - Growth"]],
+].forEach(([at, area, action, details]) => AUDIT.append({ at, actor: ACTOR, area, action, details, mailTo: STORE.mail.head, mailCc: STORE.mail.cc, verified: true }));
+
+let lastToast = "";
+
+// Asks for the TOTP code before `run`. `area` and `action` name the change in the log and the mail;
+// `details` are its lines (worked out before the change happens).
+function secure(area, action, details, run) {
+  S.otp = { area, action, details, run, code: "", error: "" };
+}
+
+function otpDialog() {
+  const o = S.otp;
+  return `<div class="cp-modal" style="z-index:1950"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
+    <h6 class="mb-1"><i class="fas fa-shield-alt text-primary me-2"></i>Confirm with your authenticator code</h6>
+    <p class="small text-muted mb-2">This is a critical change. Enter the 6-digit code from your authenticator app to confirm it.</p>
+    <div class="cp-prio-box mb-3"><div class="cp-scheme-name small mb-1">${esc(o.action)}</div>
+      <ul class="small text-muted mb-0 ps-3">${o.details.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>
+    <label class="cp-field-label" for="otp-code">6-digit code</label>
+    <input id="otp-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="form-control text-center fw-semibold ${o.error ? "is-invalid" : ""}"
+      style="letter-spacing:.5em; font-size:20px" placeholder="••••••" value="${esc(o.code)}" data-action="otp-code" />
+    ${o.error ? `<div class="small text-danger mt-1">${esc(o.error)}</div>` : ""}
+    <p class="small text-muted mt-2 mb-0"><i class="fas fa-envelope me-1"></i>A mail about this change goes to <strong>${esc(STORE.mail.head)}</strong>, cc <strong>${esc(STORE.mail.cc)}</strong>.</p>
+    <p class="cp-xs mt-1 mb-0" style="color:#946200"><i class="fas fa-flask me-1"></i>Prototype: the authenticator shows <strong>${totpFor(STORE.security.secret)}</strong> right now.</p>
+    <div class="d-flex justify-content-end gap-2 mt-3">
+      <button type="button" class="btn btn-sm btn-light" data-action="otp-cancel">Cancel</button>
+      <button type="button" class="btn btn-sm btn-primary" data-action="otp-confirm" ${/^\d{6}$/.test(o.code) ? "" : "disabled"}>Confirm</button>
+    </div></div></div>`;
+}
+
+function confirmOtp() {
+  const o = S.otp;
+  if (!totpValid(o.code)) {
+    S.otp = { ...o, code: "", error: "That code is wrong or has expired. Enter the current code from your authenticator app." };
+    return;
+  }
+  S.otp = null;
+  api(() => {
+    lastToast = "";
+    o.run();
+    AUDIT.append({ at: new Date().toISOString(), actor: ACTOR, area: o.area, action: o.action, details: o.details, mailTo: STORE.mail.head, mailCc: STORE.mail.cc, verified: true });
+    toast(`${lastToast || o.action} · Mail sent to the research head`);
+  });
+}
+
+/* ---------- Settings → TOTP: reconfigure the authenticator ---------- */
+const TOTP_PATH = "/settings/totp";
+const EMAIL_PATH = "/settings/email";
+const AUDIT_PATH = "/settings/audit-log";
+const dateTime = (iso) => new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+function renderTotp() {
+  const sec = STORE.security;
+  const setup = S.setup;
+  let html = pageHeader("fa-key", "TOTP Authenticator");
+  html += `<p class="text-muted small mb-3">Critical changes in Research are confirmed with a 6-digit code from this authenticator.</p>`;
+  html += card(`<div class="d-flex flex-wrap align-items-center gap-3">
+    <span class="cp-step-num"><i class="fas fa-mobile-alt"></i></span>
+    <div class="flex-grow-1"><div class="cp-scheme-name">${esc(sec.device)}</div>
+      <div class="small text-muted">Active · set up on ${dateTime(sec.configuredOn)}</div></div>
+    ${setup ? "" : `<button type="button" class="btn btn-outline-primary" data-action="totp-start"><i class="fas fa-sync-alt me-2"></i>Reconfigure</button>`}</div>`);
+  // Reconfiguring shows only the QR code to scan and the box for the code it then shows.
+  if (setup) {
+    html += card(`<div class="d-flex flex-column align-items-center text-center gap-3 py-2">
+      <div class="d-grid text-muted small" style="width:180px;height:180px;border:1px dashed var(--cp-border);border-radius:8px;place-items:center">
+        <span><i class="fas fa-qrcode fa-4x d-block mb-2"></i>QR code</span></div>
+      <div style="width:220px">
+        <label class="cp-field-label" for="totp-new-code">Code from the app</label>
+        <input id="totp-new-code" type="text" inputmode="numeric" maxlength="6" class="form-control text-center fw-semibold ${setup.error ? "is-invalid" : ""}" style="letter-spacing:.4em"
+          placeholder="••••••" value="${esc(setup.code)}" data-action="totp-field" data-field="code" />
+        ${setup.error ? `<div class="small text-danger mt-1">${esc(setup.error)}</div>` : ""}
+        <p class="cp-xs mt-1 mb-0" style="color:#946200"><i class="fas fa-flask me-1"></i>Prototype: the app shows <strong>${totpFor(setup.secret)}</strong> right now.</p>
+      </div>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-light" data-action="totp-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" data-action="totp-finish" ${/^\d{6}$/.test(setup.code) ? "" : "disabled"}>Verify</button></div>
+    </div>`);
+  }
+  return html;
+}
+
+function finishTotp() {
+  const setup = S.setup;
+  if (!totpValid(setup.code, setup.secret)) { S.setup = { ...setup, code: "", error: "That code doesn't match. Scan the QR code again and enter the code the app shows." }; return; }
+  // The switch itself is confirmed with the current authenticator, like every critical change.
+  secure("Security", "Reconfigured the TOTP authenticator", ["New authenticator key scanned and verified", `Set up on ${dateTime(new Date().toISOString())}`], () => {
+    STORE.security = { ...STORE.security, secret: setup.secret, configuredOn: new Date().toISOString() };
+    S.setup = null;
+    toast("TOTP authenticator reconfigured");
+  });
+}
+
+/* ---------- Settings → Email Settings: research head and cc. A change is confirmed with a code sent to
+   the old address and another sent to the new one. ---------- */
+const EMAIL_FIELDS = { head: "Research head email", cc: "CC email" };
+const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const mailCode = () => String(Math.floor(100000 + Math.random() * 900000));
+
+// One code box of an email change: `which` is "old" or "new".
+function emailCodeBox(e, which, address) {
+  return `<div class="col-md-6"><label class="cp-field-label" for="email-code-${which}">Code sent to ${which} address</label>
+    <div class="text-muted cp-xs mb-1">${esc(address)}</div>
+    <input id="email-code-${which}" type="text" inputmode="numeric" maxlength="6" class="form-control form-control-sm ${e.errors?.[which] ? "is-invalid" : ""}" style="max-width:200px;letter-spacing:.3em"
+      placeholder="••••••" value="${esc(e.codes[which])}" data-action="email-code" data-which="${which}" />
+    ${e.errors?.[which] ? `<div class="small text-danger mt-1">${esc(e.errors[which])}</div>` : ""}
+    <p class="cp-xs mt-1 mb-0" style="color:#946200"><i class="fas fa-flask me-1"></i>Prototype: the mail holds <strong>${e.sent[which]}</strong>.</p></div>`;
+}
+
+function renderEmail() {
+  const e = S.emailChange;
+  let html = pageHeader("fa-envelope", "Email Settings");
+  html += `<p class="text-muted small mb-3">Every critical change in Research is mailed to the research head, with this cc. To change an address, enter the codes sent to both the old and the new address.</p>`;
+  html += Object.entries(EMAIL_FIELDS).map(([field, label]) => {
+    const editing = e?.field === field;
+    const ready = editing && e.sent && /^\d{6}$/.test(e.codes.old) && /^\d{6}$/.test(e.codes.new);
+    return card(`<div class="d-flex flex-wrap align-items-center gap-3">
+      <span class="cp-step-num"><i class="fas fa-${field === "head" ? "user-tie" : "copy"}"></i></span>
+      <div class="flex-grow-1"><div class="cp-field-label mb-0">${label}</div><div class="cp-scheme-name">${esc(STORE.mail[field])}</div></div>
+      ${editing ? "" : `<button type="button" class="btn btn-outline-primary" data-action="email-start" data-field="${field}"><i class="fas fa-pen me-2"></i>Change</button>`}</div>
+    ${editing ? `<div class="mt-3 pt-3 border-top">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-6"><label class="cp-field-label" for="email-new">New ${label.toLowerCase()}</label>
+          <input id="email-new" type="text" class="form-control form-control-sm" placeholder="name@bfccapital.com" value="${esc(e.email)}" data-action="email-field" data-field="email" ${e.sent ? "disabled" : ""} /></div>
+        <div class="col-md-6">${e.sent ? "" : `<button type="button" class="btn btn-sm btn-primary" data-action="email-send" ${validEmail(e.email) && e.email.trim().toLowerCase() !== STORE.mail[field].toLowerCase() ? "" : "disabled"}>Send codes to old and new address</button>`}</div>
+      </div>
+      ${e.sent ? `<div class="row g-3 mt-1">${emailCodeBox(e, "old", STORE.mail[field])}${emailCodeBox(e, "new", e.email.trim())}</div>` : ""}
+      <div class="d-flex justify-content-end gap-2 mt-3">
+        <button type="button" class="btn btn-sm btn-light" data-action="email-cancel">Cancel</button>
+        ${e.sent ? `<button type="button" class="btn btn-sm btn-primary" data-action="email-verify" ${ready ? "" : "disabled"}>Verify and save</button>` : ""}</div></div>` : ""}`);
+  }).join("");
+  return html;
+}
+
+function verifyEmail() {
+  const e = S.emailChange;
+  const errors = Object.fromEntries(["old", "new"].filter((w) => e.codes[w] !== e.sent[w]).map((w) => [w, "That code doesn't match the one we sent."]));
+  if (Object.keys(errors).length) {
+    S.emailChange = { ...e, errors, codes: { old: errors.old ? "" : e.codes.old, new: errors.new ? "" : e.codes.new } };
+    return;
+  }
+  const label = EMAIL_FIELDS[e.field];
+  secure("Email Settings", `Changed ${label.toLowerCase()}`, [`${STORE.mail[e.field]} → ${e.email.trim()}`, "Confirmed by codes sent to the old and the new address"], () => {
+    STORE.mail[e.field] = e.email.trim();
+    S.emailChange = null;
+    toast(`${label} updated`);
+  });
+}
+
+
+/* ---------- Settings → Audit Log: append-only, read-only ---------- */
+function renderAudit() {
+  const query = S.auditSearch.trim().toLowerCase();
+  const all = AUDIT.all().reverse(); // newest first
+  const areas = [...new Set(all.map((x) => x.area))].sort();
+  const rows = all.filter((x) => (!S.auditArea || x.area === S.auditArea)
+    && [x.action, x.area, x.actor, ...x.details].some((t) => t.toLowerCase().includes(query)));
+  let html = pageHeader("fa-history", "Audit Log", `<span class="cp-tag">${all.length} entries</span>`);
+  html += `<div class="alert alert-secondary small d-flex gap-2 mb-3"><i class="fas fa-lock mt-1"></i>
+    <span>Append-only: every critical change confirmed with TOTP is added here, and entries can't be edited or deleted.</span></div>`;
+  html += `<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <div class="input-group cp-search"><span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
+      <input id="audit-search" type="search" class="form-control" placeholder="Search activity" value="${esc(S.auditSearch)}" data-action="audit-search" /></div>
+    <div style="width:220px"><select class="form-select" data-action="audit-area"><option value="">All sections</option>
+      ${areas.map((a) => `<option ${S.auditArea === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+    <span class="ms-auto text-muted small">${rows.length} shown</span></div>`;
+  if (!rows.length) return html + card(`<div class="cp-empty">No activity matches.</div>`);
+  return html + `<div class="cp-list"><div class="table-responsive"><table class="table cp-table align-middle mb-0">
+    <thead><tr><th style="width:60px">#</th><th style="width:170px">When</th><th style="width:140px">Who</th><th>Activity</th><th style="width:250px">Mailed to</th></tr></thead>
+    <tbody>${rows.map((x) => `<tr>
+      <td class="text-muted small">${x.id}</td>
+      <td class="small text-nowrap">${dateTime(x.at)}</td>
+      <td class="small">${esc(x.actor)}<span class="d-block text-success cp-xs"><i class="fas fa-shield-alt me-1"></i>TOTP verified</span></td>
+      <td><span class="cp-tag me-1">${esc(x.area)}</span><span class="cp-scheme-name small">${esc(x.action)}</span>
+        <ul class="small text-muted mb-0 mt-1 ps-3">${x.details.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></td>
+      <td class="small">${esc(x.mailTo)}<span class="d-block text-muted cp-xs">cc ${esc(x.mailCc)}</span></td></tr>`).join("")}</tbody></table></div></div>`;
+}
+
+const SETTINGS_NAV = [
+  [TAX_PATH, "fa-percent", "Tax Settings"],
+  [CATEGORY_SETTINGS_PATH, "fa-sliders-h", "Category Settings"],
+  [REASONS_PATH, "fa-comment-dots", "Underwatch Reasons"],
+  [TOTP_PATH, "fa-key", "TOTP Authenticator"],
+  [EMAIL_PATH, "fa-envelope", "Email Settings"],
+  [AUDIT_PATH, "fa-history", "Audit Log"],
+];
 
 /* =====================================================================
    Risk Profiling: risk profile types (score ranges) and the questionnaire
@@ -2330,9 +2611,10 @@ function render() {
     list: renderList, "residual-list": renderResidualList, builder: renderBuilder, switch: renderSwitchTarget,
     "risk-types": renderRiskTypes, questionnaire: renderQuestionnaire, "risk-horizon": renderRiskHorizon,
     fixed: renderFixed, tax: renderTaxRules, "category-settings": renderCategorySettings, reasons: renderReasons,
+    totp: renderTotp, email: renderEmail, audit: renderAudit,
   };
   document.getElementById("content").innerHTML = pages[S.page]() + (S.move ? moveDialog() : "") + (S.resMove ? residualMoveDialog() : "") + (S.remove ? removeDialog() : "") + (S.amcEdit ? amcEditDialog() : "") + (S.open && S.page === "switch" ? switchPane() : "")
-    + (S.typeForm ? riskTypeDialog() : "") + (S.qForm ? questionDialog() : "") + (S.cell ? riskHorizonDialog() : "") + (S.taxForm ? taxRuleDialog() : "") + (S.reasonForm ? reasonDialog() : "") + (S.del ? deleteDialog() : "");
+    + (S.typeForm ? riskTypeDialog() : "") + (S.qForm ? questionDialog() : "") + (S.cell ? riskHorizonDialog() : "") + (S.taxForm ? taxRuleDialog() : "") + (S.reasonForm ? reasonDialog() : "") + (S.del ? deleteDialog() : "") + (S.otp ? otpDialog() : "");
   searchableSelects();
 
   // A searchable dropdown's own box is left alone, so it doesn't reopen after a choice.
@@ -2372,7 +2654,13 @@ const SETTING_NAMES = { tax: "tax rule", horizon: "ideal investment horizon", re
 function applyCategorySetting(categories, el, label) {
   const { field } = el.dataset;
   const value = el.value;
-  api(() => { const error = saveCategorySetting(categories, field, value); toast(error || `${label}: ${SETTING_NAMES[field]} saved`); });
+  if (field === "returns" && value !== "" && (num(value) === null || num(value) < -100 || num(value) > 100)) return toast("Avg. category returns must be a number from -100 to 100.");
+  const shown = field === "tax" ? STORE.taxRules.find((r) => r._id === value)?.name || "Not set"
+    : value === "" ? "Not set" : field === "horizon" ? yearsLabel(Number(value)) : `${value}% p.a.`;
+  secure("Category Settings", `${label}: ${SETTING_NAMES[field]}`, [`Set to: ${shown}`, `Categories: ${categories.map(categoryLabel).join(", ")}`], () => {
+    saveCategorySetting(categories, field, value);
+    toast(`${label}: ${SETTING_NAMES[field]} saved`);
+  });
 }
 
 const ACTIONS = {
@@ -2426,6 +2714,7 @@ const ACTIONS = {
   reset: () => { S.priorities = {}; },
   "set-reason": (el) => { S.prefs = { ...S.prefs, [el.dataset.code]: { ...S.prefs[el.dataset.code], reason: el.value } }; },
   "set-reason-text": (el) => { S.prefs = { ...S.prefs, [el.dataset.code]: { ...S.prefs[el.dataset.code], reasonText: el.value } }; },
+  "pick-plan": (el) => { S.picks = { ...S.picks, [el.dataset.amc]: Number(el.dataset.code) }; },
   "set-sips": (el) => { S.prefs = { ...S.prefs, [el.dataset.code]: { ...S.prefs[el.dataset.code], sips: el.value } }; },
   save: saveBuilder,
   page: (el) => { S.pageNo += Number(el.dataset.value); window.scrollTo(0, 0); },
@@ -2436,7 +2725,11 @@ const ACTIONS = {
   "dlg-field": (el) => { S[el.dataset.dialog] = { ...S[el.dataset.dialog], [el.dataset.field]: el.value }; },
   "dlg-reason-text": (el) => { S[el.dataset.dialog] = { ...S[el.dataset.dialog], reasonText: el.value }; },
   "move-cancel": () => { S.move = null; },
-  "move-confirm": () => api(moveScheme),
+  "move-confirm": () => {
+    const { from, scheme, toKind, moving } = movePlan();
+    secure(SHORT_NAME[toKind], `Moved ${fundName(scheme.schemeName)} to ${SHORT_NAME[toKind]} · ${categoryLabelOf(from.classCode)}`,
+      moveDetails(S.move, toKind, moving, `From ${SHORT_NAME[S.kind]}`), moveScheme);
+  },
   "res-open": (el) => { S.resMove = { to: "satellite", amcCode: Number(el.dataset.code), assetType: "", classCode: "", ...NO_PRIORITY, reason: "", reasonText: "", sips: "Pause" }; },
   "res-cancel": () => { S.resMove = null; },
   "rt-add": () => { S.typeForm = { code: "", name: "", appName: "", appDescription: "", from: "", to: "", maxRisk: "" }; },
@@ -2496,7 +2789,11 @@ const ACTIONS = {
   "rh-slot-add": () => { S.cell = { ...S.cell, slots: [...S.cell.slots, { classCode: "", funds: "1", source: "both" }], dirty: true }; },
   "rh-slot-remove": (el) => { S.cell = { ...S.cell, slots: S.cell.slots.filter((_, i) => i !== Number(el.dataset.index)), dirty: true }; },
   "rh-close": () => { S.cell = null; },
-  "rh-save": () => api(saveCell),
+  "rh-save": () => {
+    const c = S.cell;
+    secure("Product Baskets", `Updated Risk/Horizon · ${yearsLabel(c.years)} · ${c.code}`,
+      [`Strategy: ${c.label.trim()}`, ...c.slots.map((x) => `${x.classCode ? categoryLabelOf(x.classCode) : "–"} · ${x.funds} funds`)], saveCell);
+  },
   "fb-new": () => { S.form = blankBasket(); window.scrollTo(0, 0); },
   "fb-edit": (el) => {
     const b = STORE.fixedBaskets.find((x) => x._id === el.dataset.id);
@@ -2518,15 +2815,29 @@ const ACTIONS = {
     S.form = { ...S.form, funds, dirty: true };
   },
   "fb-cancel": () => { S.form = null; },
-  "fb-save": () => api(saveFixed),
+  "fb-save": () => {
+    const b = S.form;
+    secure("Product Baskets", `${b._id ? "Updated" : "Created"} fixed basket · ${b.appName.trim()}`,
+      [...b.funds.map((x) => `${x.weight}% · ${x.schemeName}`), `Horizon ${yearsLabel(Number(b.horizon))} · rebalance ${b.rebalance}`], saveFixed);
+  },
   "del-open": (el) => { S.del = { kind: el.dataset.kind, id: el.dataset.id }; },
   "del-cancel": () => { S.del = null; },
-  "del-confirm": () => api(deleteItem),
+  "del-confirm": () => {
+    const { kind, id } = S.del;
+    const area = { taxRules: "Tax Settings", fixedBaskets: "Product Baskets", reasons: "Underwatch Reasons" }[kind];
+    if (!area) return api(deleteItem);
+    const item = STORE[kind].find((x) => x._id === id);
+    secure(area, `Deleted ${DELETE_WHAT[kind]} · ${item.name || item.appName || item.title}`, [`${DELETE_WHAT[kind][0].toUpperCase()}${DELETE_WHAT[kind].slice(1)} removed`], deleteItem);
+  },
   "switch-open": (el) => { S.open = Number(el.dataset.code); },
   "switch-close": () => { S.open = null; S.confirm = null; },
   "switch-pick": (el) => { S.confirm = Number(el.dataset.code); },
   "switch-cancel": () => { S.confirm = null; },
-  "switch-confirm": () => api(setSwitchTarget),
+  "switch-confirm": () => {
+    const amc = AMCS.find((a) => a.amc_code === S.open);
+    const picked = amcSchemes(amc.amc_code).find((x) => x.schemeCode === S.confirm);
+    secure("Switch Target", `Changed switch target · ${amc.amc_name}`, [`New target: ${picked.schemeName}`, `Was: ${switchTarget(amc.amc_code).schemeName}`], setSwitchTarget);
+  },
   "tx-add": () => { S.taxForm = { name: "", composition: "", alwaysShort: false, stMonths: "12", stType: "rate", stRate: "", ltRate: "", ltExemption: "", note: "" }; },
   "tx-edit": (el) => {
     const r = STORE.taxRules.find((x) => x._id === el.dataset.id);
@@ -2534,7 +2845,11 @@ const ACTIONS = {
   },
   "tx-field": (el) => { S.taxForm = { ...S.taxForm, [el.dataset.field]: el.type === "checkbox" ? el.checked : el.value, dirty: true }; },
   "tx-cancel": () => { S.taxForm = null; },
-  "tx-save": () => api(saveTaxRule),
+  "tx-save": () => {
+    const t = S.taxForm;
+    const r = { alwaysShort: t.alwaysShort, stMonths: num(t.stMonths), stType: t.stType, stRate: num(t.stRate), ltRate: num(t.ltRate), ltExemption: num(t.ltExemption) || 0 };
+    secure("Tax Settings", `${t._id ? "Updated" : "Added"} tax rule · ${t.name.trim()}`, [`STCG: ${stcgText(r)}`, `LTCG: ${ltcgText(r)}`], saveTaxRule);
+  },
   "cs-set": (el) => applyCategorySetting([ALL_CATEGORIES.find((c) => String(c.classcode) === el.dataset.code)], el, categoryLabelOf(el.dataset.code)),
   "cs-bulk": (el) => {
     if (el.value === "") return;
@@ -2545,19 +2860,57 @@ const ACTIONS = {
   "rs-edit": (el) => { const r = STORE.reasons.find((x) => x._id === el.dataset.id); S.reasonForm = { ...r, oldTitle: r.title }; },
   "rs-field": (el) => { S.reasonForm = { ...S.reasonForm, [el.dataset.field]: el.value, dirty: true }; },
   "rs-cancel": () => { S.reasonForm = null; },
-  "rs-save": () => api(saveReason),
+  "rs-save": () => {
+    const r = S.reasonForm;
+    secure("Underwatch Reasons", `${r._id ? "Updated" : "Added"} Underwatch reason · ${r.title.trim()}`,
+      [`${r._id && r.oldTitle !== r.title.trim() ? `Title: ${r.oldTitle} → ${r.title.trim()}` : `Title: ${r.title.trim()}`}`, `Description: ${r.description.trim()}`], saveReason);
+  },
+  "otp-code": (el) => { S.otp = { ...S.otp, code: el.value.replace(/\D/g, "").slice(0, 6), error: "" }; },
+  "otp-cancel": () => { S.otp = null; },
+  "otp-confirm": confirmOtp,
+  "totp-start": () => { S.setup = { secret: randomSecret(), code: "", error: "" }; },
+  "totp-field": (el) => { S.setup = { ...S.setup, [el.dataset.field]: el.dataset.field === "code" ? el.value.replace(/\D/g, "").slice(0, 6) : el.value, error: "" }; },
+  "totp-cancel": () => { S.setup = null; },
+  "totp-finish": finishTotp,
+  "email-start": (el) => { S.emailChange = { field: el.dataset.field, email: "", sent: null, codes: { old: "", new: "" }, errors: null }; },
+  "email-field": (el) => { S.emailChange = { ...S.emailChange, [el.dataset.field]: el.dataset.field === "code" ? el.value.replace(/\D/g, "").slice(0, 6) : el.value, error: "" }; },
+  "email-send": () => {
+    S.emailChange = { ...S.emailChange, sent: { old: mailCode(), new: mailCode() } };
+    toast(`Codes sent to ${STORE.mail[S.emailChange.field]} and ${S.emailChange.email.trim()}`);
+  },
+  "email-code": (el) => {
+    const e = S.emailChange;
+    S.emailChange = { ...e, codes: { ...e.codes, [el.dataset.which]: el.value.replace(/D/g, "").slice(0, 6) }, errors: { ...e.errors, [el.dataset.which]: "" } };
+  },
+  "email-cancel": () => { S.emailChange = null; },
+  "email-verify": verifyEmail,
+  "audit-search": (el) => { S.auditSearch = el.value; },
+  "audit-area": (el) => { S.auditArea = el.value; },
   "amc-edit-open": () => { S.amcEdit = { confirm: null }; },
   "amc-edit-close": () => { S.amcEdit = null; },
   "amc-remove": (el) => { S.amcEdit.confirm = Number(el.dataset.code); },
   "amc-remove-cancel": () => { S.amcEdit.confirm = null; },
-  "amc-remove-confirm": () => api(removeAmc),
+  "amc-remove-confirm": () => {
+    const amc = AMCS.find((a) => a.amc_code === S.amcEdit.confirm);
+    const n = ["core", "satellite"].reduce((sum, k) => sum + STORE[k].reduce((c, p) => c + p.amcs.filter((s) => s.amcCode === amc.amc_code).length, 0), 0);
+    secure("Residual AMCs", `Removed ${amc.amc_name} from Satisfactory and Underwatch`, [`${n} schemes removed`, "All its schemes will be suggested for redemption"], removeAmc);
+  },
   "res-to": (el) => { S.resMove = { ...S.resMove, ...NO_PRIORITY, to: el.value }; },
   "res-asset": (el) => { S.resMove = { ...S.resMove, ...NO_PRIORITY, assetType: el.value, classCode: "" }; },
   "res-category": (el) => { S.resMove = { ...S.resMove, ...NO_PRIORITY, classCode: el.value }; },
   "rm-open": (el) => { S.remove = { id: el.dataset.id, code: Number(el.dataset.code) }; },
   "rm-cancel": () => { S.remove = null; },
-  "rm-confirm": () => api(removeScheme),
-  "res-confirm": () => api(moveResidual),
+  "rm-confirm": () => {
+    const p = STORE[S.kind].find((x) => x._id === S.remove.id);
+    const scheme = p.amcs.find((s) => s.schemeCode === S.remove.code);
+    secure(SHORT_NAME[S.kind], `Removed ${fundName(scheme.schemeName)} from ${SHORT_NAME[S.kind]} · ${categoryLabelOf(p.classCode)}`,
+      removedPlans(p, scheme).map((s) => `${s.schemeName}${s.priority ? ` (P${s.priority})` : ""}`), removeScheme);
+  },
+  "res-confirm": () => {
+    const m = S.resMove;
+    const amc = AMCS.find((a) => a.amc_code === m.amcCode);
+    secure("Residual AMCs", `Moved ${amc.amc_name} to ${SHORT_NAME[m.to]} · ${categoryLabelOf(m.classCode)}`, moveDetails(m, m.to, residualPlans(m), "From Residual AMCs"), moveResidual);
+  },
   "toggle-row": (el) => { S.open = { ...S.open, [el.dataset.id]: !S.open[el.dataset.id] }; },
   edit: (el) => {
     const k = KINDS[S.kind];
