@@ -141,6 +141,8 @@ button.cp-row-head:hover { background: #f6f8ff; }
 .cp-modal { position: fixed; inset: 0; z-index: 1900; display: grid; place-items: center; padding: 16px; background: rgba(1, 41, 112, 0.35); }
 .cp-modal-box { width: 100%; max-width: 400px; padding: 1rem; border-radius: 10px; background: #fff; box-shadow: 0 10px 40px rgba(1, 41, 112, 0.2); }
 .cp-modal-wide { max-width: 640px; }
+.cp-modal-lg { max-width: 900px; }
+.cp-modal-lg .cp-modal-scroll { overflow-x: hidden; padding-right: 4px; }
 .cp-tax-form { overflow-x: hidden; padding-right: 4px; }
 .cp-tax-section { margin-top: 16px; padding: 12px 14px 14px; border: 1px solid var(--cp-border); border-radius: 8px; background: #fbfcff; }
 .cp-tax-section-title { margin-bottom: 10px; color: var(--cp-navy); font-size: 14px; font-weight: 600; }
@@ -1332,21 +1334,46 @@ STORE.riskTypes = [
 
 // Every question is single choice. "Ask": the client answers it in the app. "Derived": it is not asked;
 // the answer is worked out from client data (e.g. the age range from the date of birth asked before
-// risk profiling), and its options and points still score it.
+// risk profiling), and its options and weights still score it.
 const ANSWER_SOURCES = [["Ask", "Ask the client"], ["Derived", "Derive from data"]];
 const MAX_TOTAL_SCORE = 100; // the risk profile bands run 0–100
 
+// Client data a derived question can read: key, label, kind (number, date or text) and unit.
+const DERIVE_FIELDS = [
+  ["age", "Age", "number", "years"],
+  ["dob", "Date of birth", "date", ""],
+  ["totalInvestment", "Total investment", "number", "₹"],
+  ["annualIncome", "Annual income", "number", "₹"],
+  ["monthlySip", "Monthly SIP amount", "number", "₹"],
+  ["occupation", "Occupation", "text", ""],
+].map(([key, label, kind, unit]) => ({ key, label, kind, unit }));
+const deriveField = (key) => DERIVE_FIELDS.find((d) => d.key === key);
+
+// How an option is matched against the data, and the kinds of data it works for.
+// Exact: one value. Range: from–to, both included. Greater than: above one value. Contains: text includes the value.
+const MATCH_TYPES = [
+  ["exact", "Exact", ["number", "date", "text"]],
+  ["range", "Range", ["number", "date"]],
+  ["greaterThan", "Greater than", ["number", "date"]],
+  ["contains", "Contains", ["text"]],
+].map(([key, label, kinds]) => ({ key, label, kinds }));
+const matchType = (key) => MATCH_TYPES.find((m) => m.key === key);
+const matchAllowed = (key, kind) => Boolean(matchType(key)?.kinds.includes(kind));
+
 // Seeded from the sheet: the client sees the same wording as the internal label until someone rewrites it.
-const seedQuestion = (text, options, derivedFrom = "") => ({
-  _id: nextId(), text, label: text, source: derivedFrom ? "Derived" : "Ask", derivedFrom,
-  options: options.map(([label, weightage]) => ({ label, weightage })),
+// `derived` = { derivedFrom, matchType }; each option may carry its match ({ value } or { from, to }).
+const seedQuestion = (text, options, derived = null) => ({
+  _id: nextId(), text, source: derived ? "Derived" : "Ask",
+  derivedFrom: derived?.derivedFrom || "", matchType: derived?.matchType || "",
+  options: options.map(([label, weightage, match]) => ({ label, weightage, ...match })),
 });
 STORE.questions = [
   seedQuestion("Existing Loans & Liabilities", [["None", 10], ["Home Loan", 8], ["Car Loan", 5], ["Personal/Credit Cards/Others", 0]]),
   seedQuestion("Investment Objective", [["Parking Short Term Surplus", 3], ["Seeking returns better than FD Only", 5], ["Balanced - Protection + Growth", 8], ["Long Term Wealth Build", 10]]),
   seedQuestion("If Market Falls by 20% what will you do with your investments", [["Sale", 3], ["Partial Sale", 5], ["Hold", 8], ["Buy", 10]]),
   seedQuestion("Stability of Income", [["Irregular/Seasonal", 3], ["Stable", 5], ["Stable + Irregular Growth", 8], ["Stable + Regular Growth", 10]]),
-  seedQuestion("Age", [["Less than 40", 10], ["40-50", 8], ["50-60", 5], ["Above 60", 3]], "Date of birth"),
+  seedQuestion("Age", [["Less than 40", 10, { from: 18, to: 39 }], ["40-50", 8, { from: 40, to: 50 }], ["50-60", 5, { from: 51, to: 60 }], ["Above 60", 3, { from: 61, to: 120 }]],
+    { derivedFrom: "age", matchType: "range" }),
   seedQuestion("Emergency Corpus", []),
 ];
 
@@ -1468,23 +1495,70 @@ function saveRiskType() {
 /* ---------- Risk Profile Questionnaire ---------- */
 const maxWeight = (q) => (q.options.length ? Math.max(...q.options.map((o) => o.weightage)) : 0);
 
+// A match value is valid if it is a number (number data), a date (date data) or any text (text data).
+const validMatchValue = (kind, v) => (kind === "number" ? num(v) !== null : kind === "date" ? !isNaN(Date.parse(v)) : String(v ?? "").trim() !== "");
+const matchNumber = (kind, v) => (kind === "date" ? Date.parse(v) : num(v));
+
+function derivedError(f) {
+  const field = deriveField(f.derivedFrom);
+  if (!field) return "Choose the client data to derive from.";
+  if (!f.matchType) return "Choose the matching type.";
+  if (!matchAllowed(f.matchType, field.kind)) return `${field.label} can't use ${matchType(f.matchType).label} matching.`;
+  const what = field.kind === "number" ? "a number" : field.kind === "date" ? "a date" : "a value";
+  for (const [i, o] of f.options.entries()) {
+    const n = `Option ${i + 1}`;
+    if (f.matchType !== "range" && !validMatchValue(field.kind, o.value)) return `${n}: enter ${what} to match.`;
+    if (f.matchType === "range") {
+      if (!validMatchValue(field.kind, o.from) || !validMatchValue(field.kind, o.to)) return `${n}: enter ${what} for both ends of the range.`;
+      if (matchNumber(field.kind, o.from) > matchNumber(field.kind, o.to)) return `${n}: the range must start below where it ends.`;
+    }
+  }
+  // Ranges include both ends, so a range that starts on or before the previous one's end overlaps it.
+  if (f.matchType === "range") {
+    const sorted = f.options.map((o, i) => ({ i, from: matchNumber(field.kind, o.from), to: matchNumber(field.kind, o.to) })).sort((a, b) => a.from - b.from);
+    for (let k = 1; k < sorted.length; k++) {
+      const [a, b] = [sorted[k - 1], sorted[k]];
+      if (b.from <= a.to) return `Options ${Math.min(a.i, b.i) + 1} and ${Math.max(a.i, b.i) + 1}: the ranges overlap. Each value must match only one option.`;
+    }
+  } else {
+    const key = (o) => (field.kind === "text" ? String(o.value).trim().toLowerCase() : matchNumber(field.kind, o.value));
+    const keys = f.options.map(key);
+    const dup = keys.findIndex((k, i) => keys.indexOf(k) !== i);
+    if (dup >= 0) return `Options ${keys.indexOf(keys[dup]) + 1} and ${dup + 1} match the same value.`;
+  }
+  return "";
+}
+
 function questionError(f) {
   if (!f.text.trim()) return "Enter the question.";
-  if (!f.label.trim()) return "Enter the internal label.";
-  if (f.source === "Derived" && !f.derivedFrom.trim()) return "Enter the client data the answer is derived from.";
   if (f.options.length < 2) return "Add at least two options.";
   if (f.options.some((o) => !o.label.trim())) return "Every option needs a label.";
-  if (f.options.some((o) => num(o.weightage) === null || num(o.weightage) < 0)) return "Every option needs points of 0 or more.";
-  // The highest points of every question add up to the maximum score, which can't pass 100.
+  if (f.source === "Derived") { const e = derivedError(f); if (e) return e; }
+  if (f.options.some((o) => num(o.weightage) === null || num(o.weightage) < 0)) return "Every option needs a weight of 0 or more.";
+  // The highest weights of every question add up to the maximum score, which can't pass 100.
   const others = STORE.questions.filter((q) => q._id !== f._id).reduce((sum, q) => sum + maxWeight(q), 0);
   const total = others + Math.max(...f.options.map((o) => num(o.weightage)));
-  if (total > MAX_TOTAL_SCORE) return `The maximum score would be ${total}. It can't go above ${MAX_TOTAL_SCORE}: other questions already use ${others}, so this question's highest points can be ${MAX_TOTAL_SCORE - others} at most.`;
+  if (total > MAX_TOTAL_SCORE) return `The maximum score would be ${total}. It can't go above ${MAX_TOTAL_SCORE}: other questions already use ${others}, so this question's highest weight can be ${MAX_TOTAL_SCORE - others} at most.`;
   return "";
 }
 
 const answerTag = (q) => (q.source === "Derived"
-  ? `<span class="cp-tag" title="Not asked in the app">Derived from ${esc(q.derivedFrom)}</span>`
+  ? `<span class="cp-tag" title="Not asked in the app">Derived from ${esc(deriveField(q.derivedFrom)?.label || q.derivedFrom)} · ${esc(matchType(q.matchType)?.label || "")}</span>`
   : `<span class="cp-chip">Asked in app</span>`);
+
+// What an option of a derived question matches, e.g. "18 – 39 years", "> ₹5,00,000", "contains “Business”".
+function matchText(q, o) {
+  const field = deriveField(q.derivedFrom);
+  if (!field) return "";
+  const show = (v) => (field.kind !== "number" ? esc(v) : field.unit === "₹" ? rupeeAmount(v) : `${v}${field.unit ? ` ${field.unit}` : ""}`);
+  if (q.matchType === "range") {
+    // A unit like "years" is shown once: "18 – 39 years".
+    return field.kind === "number" && field.unit && field.unit !== "₹" ? `${o.from} – ${o.to} ${field.unit}` : `${show(o.from)} – ${show(o.to)}`;
+  }
+  if (q.matchType === "greaterThan") return `&gt; ${show(o.value)}`;
+  if (q.matchType === "contains") return `contains “${esc(o.value)}”`;
+  return `= ${show(o.value)}`;
+}
 
 function renderQuestionnaire() {
   // While arranging, the cards follow the unsaved order in S.order.
@@ -1500,7 +1574,7 @@ function renderQuestionnaire() {
   if (arranging) html += `<div class="alert alert-info small py-2"><i class="fas fa-info-circle me-1"></i>Use the arrows to change the order.
     The new order is used only after you click <strong>Save order</strong>; Cancel keeps the current order.</div>`;
   html += `<div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-    <span class="text-muted small">Each answer adds its points to the score. The maximum score can't go above ${MAX_TOTAL_SCORE}.</span>
+    <span class="text-muted small">Each answer adds its weight to the score. The maximum score can't go above ${MAX_TOTAL_SCORE}.</span>
     <span class="cp-tag ${maxScore > MAX_TOTAL_SCORE ? "text-danger" : ""}">${questions.length} questions · maximum score ${maxScore} / ${MAX_TOTAL_SCORE}</span></div>`;
   if (!questions.length) return html + card(`<div class="cp-empty">No questions yet.</div>`);
   return html + questions.map((q, i) => card(`
@@ -1508,7 +1582,7 @@ function renderQuestionnaire() {
       <span class="cp-q-num">Q${i + 1}</span>
       <div class="cp-min-w-0 flex-grow-1">
         <div class="d-flex flex-wrap align-items-center gap-2"><h2 class="cp-q-title">${esc(q.text)}</h2>${answerTag(q)}</div>
-        <p class="text-muted small mb-0 mt-1">${q.label !== q.text ? `Internal label: ${esc(q.label)} · ` : ""}${q.options.length} options · highest points ${maxWeight(q)}</p>
+        <p class="text-muted small mb-0 mt-1">${q.options.length} options · highest weight ${maxWeight(q)}</p>
       </div>
       <span class="text-nowrap">${arranging
         ? `<button type="button" class="cp-icon-btn" title="Move up" data-action="q-up" data-index="${i}" ${i === 0 ? "disabled" : ""}><i class="fas fa-arrow-up"></i></button>
@@ -1518,8 +1592,8 @@ function renderQuestionnaire() {
     </div>
     ${arranging ? "" : `
     ${q.options.length ? `<div class="cp-table-wrap"><table class="table cp-table align-middle mb-0">
-      <thead><tr><th>Option</th><th style="width:130px">Points</th></tr></thead>
-      <tbody>${q.options.map((o) => `<tr><td>${esc(o.label)}</td><td>${o.weightage}</td></tr>`).join("")}</tbody></table></div>`
+      <thead><tr><th>Option</th>${q.source === "Derived" ? `<th style="width:220px">Matches</th>` : ""}<th style="width:130px">Weight</th></tr></thead>
+      <tbody>${q.options.map((o) => `<tr><td>${esc(o.label)}</td>${q.source === "Derived" ? `<td class="text-nowrap">${matchText(q, o)}</td>` : ""}<td>${o.weightage}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="cp-empty py-3">No options yet. Edit the question to add them.</div>`}`}`)).join("");
 }
 
@@ -1529,25 +1603,51 @@ function saveQuestionOrder() {
   toast("Question order saved");
 }
 
+// Match inputs of one option: one box (Exact, Greater than, Contains) or two (Range). Date data gets date pickers.
+function optionMatchInputs(f, o, i) {
+  const field = deriveField(f.derivedFrom);
+  if (!field || !f.matchType) return "";
+  const type = field.kind === "date" ? "date" : "text";
+  const box = (key, placeholder) => `<input id="opt-${key}-${i}" type="${type}" ${field.kind === "number" ? 'inputmode="decimal"' : ""} class="form-control form-control-sm"
+    placeholder="${placeholder}" data-action="q-opt-field" data-index="${i}" data-field="${key}" value="${esc(o[key] ?? "")}" />`;
+  const unit = field.kind === "number" && field.unit ? `<span class="input-group-text">${field.unit}</span>` : "";
+  if (f.matchType === "range") return `<div class="input-group input-group-sm" style="width:260px">${box("from", "From")}<span class="input-group-text">to</span>${box("to", "To")}${unit}</div>`;
+  const prefix = { exact: "=", greaterThan: "&gt;", contains: "has" }[f.matchType];
+  return `<div class="input-group input-group-sm" style="width:260px"><span class="input-group-text">${prefix}</span>${box("value", field.kind === "text" ? "Text" : "Value")}${unit}</div>`;
+}
+
 function questionDialog() {
   const f = S.qForm;
   const error = questionError(f);
-  return `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
+  const field = deriveField(f.derivedFrom);
+  const showMatch = f.source === "Derived" && field && f.matchType;
+  return `<div class="cp-modal"><div class="cp-modal-box cp-modal-lg" role="dialog" aria-modal="true">
     <h6 class="mb-3">${f._id ? "Edit question" : "Add question"}</h6>
     <div class="cp-modal-scroll">
       ${textField("q-text", "q-field", "text", f.source === "Derived" ? "Question (not shown in the app)" : "Question shown to the client", f.text)}
-      ${textField("q-label", "q-field", "label", "Internal label (from the sheet)", f.label)}
       <div class="row g-2">
         <div class="col-md-4 mb-2"><label class="cp-field-label" for="q-source">Answer</label>
           <select id="q-source" class="form-select form-select-sm" data-action="q-field" data-field="source">
             ${ANSWER_SOURCES.map(([v, label]) => `<option value="${v}" ${f.source === v ? "selected" : ""}>${label}</option>`).join("")}</select></div>
-        ${f.source === "Derived" ? textField("q-derived", "q-field", "derivedFrom", "Derived from (client data)", f.derivedFrom, false, "col-md-8") : ""}
+        ${f.source === "Derived" ? `<div class="col-md-4 mb-2"><label class="cp-field-label" for="q-derived">Derive from</label>
+          <select id="q-derived" class="form-select form-select-sm" data-action="q-field" data-field="derivedFrom">
+            <option value="">Select client data</option>
+            ${DERIVE_FIELDS.map((d) => `<option value="${d.key}" ${f.derivedFrom === d.key ? "selected" : ""}>${d.label}</option>`).join("")}</select></div>
+        <div class="col-md-4 mb-2"><label class="cp-field-label" for="q-match">Matching type</label>
+          <select id="q-match" class="form-select form-select-sm" data-action="q-field" data-field="matchType" ${field ? "" : 'disabled title="Choose the client data first"'}>
+            <option value="">Select matching</option>
+            ${MATCH_TYPES.map((m) => {
+              const ok = field && m.kinds.includes(field.kind);
+              return `<option value="${m.key}" ${f.matchType === m.key ? "selected" : ""} ${ok ? "" : "disabled"}>${m.label}${field && !ok ? ` (not for ${field.label.toLowerCase()})` : ""}</option>`;
+            }).join("")}</select></div>` : ""}
       </div>
-      ${f.source === "Derived" ? `<p class="small text-muted mb-2">Not asked in the app. The answer is worked out from client data, e.g. the age range from the date of birth asked before risk profiling. The options and points below still score it.</p>` : ""}
-      <div class="d-flex gap-2 cp-field-label mt-2 mb-1"><span class="flex-grow-1">Option</span><span style="width:110px">Points</span><span style="width:30px"></span></div>
+      ${f.source === "Derived" ? `<p class="small text-muted mb-2">Not asked in the app. The answer is worked out from the client's ${field ? esc(field.label.toLowerCase()) : "data"}, and each option says which values it matches.
+        Exact: the same value. Range: from–to, both included. Greater than: above the value. Contains: the text includes it.</p>` : ""}
+      <div class="d-flex gap-2 cp-field-label mt-2 mb-1"><span class="flex-grow-1">Option</span>${showMatch ? `<span style="width:260px">Matches</span>` : ""}<span style="width:110px">Weight</span><span style="width:30px"></span></div>
       ${f.options.map((o, i) => `<div class="d-flex align-items-center gap-2 mb-2">
         <input id="opt-label-${i}" type="text" class="form-control form-control-sm" placeholder="Option" data-action="q-opt-field" data-index="${i}" data-field="label" value="${esc(o.label)}" />
-        <input id="opt-weight-${i}" type="text" inputmode="numeric" class="form-control form-control-sm" style="width:110px" placeholder="Points" data-action="q-opt-field" data-index="${i}" data-field="weightage" value="${esc(o.weightage)}" />
+        ${showMatch ? optionMatchInputs(f, o, i) : ""}
+        <input id="opt-weight-${i}" type="text" inputmode="numeric" class="form-control form-control-sm" style="width:110px" placeholder="Weight" data-action="q-opt-field" data-index="${i}" data-field="weightage" value="${esc(o.weightage)}" />
         <button type="button" class="cp-icon-btn danger flex-shrink-0" title="Remove option" data-action="q-opt-remove" data-index="${i}"><i class="fas fa-times"></i></button></div>`).join("")}
       <button type="button" class="btn btn-sm btn-outline-primary" data-action="q-opt-add"><i class="fas fa-plus me-1"></i>Add option</button>
     </div>
@@ -1557,9 +1657,16 @@ function questionDialog() {
 
 function saveQuestion() {
   const f = S.qForm;
+  const derived = f.source === "Derived";
+  // Numbers are stored as numbers; dates and text as trimmed text.
+  const keep = (v) => (deriveField(f.derivedFrom)?.kind === "number" ? num(v) : String(v ?? "").trim());
   const body = {
-    text: f.text.trim(), label: f.label.trim(), source: f.source, derivedFrom: f.source === "Derived" ? f.derivedFrom.trim() : "",
-    options: f.options.map((o) => ({ label: o.label.trim(), weightage: num(o.weightage) })),
+    text: f.text.trim(), source: f.source,
+    derivedFrom: derived ? f.derivedFrom : "", matchType: derived ? f.matchType : "",
+    options: f.options.map((o) => ({
+      label: o.label.trim(), weightage: num(o.weightage),
+      ...(derived && (f.matchType === "range" ? { from: keep(o.from), to: keep(o.to) } : { value: keep(o.value) })),
+    })),
   };
   if (f._id) Object.assign(STORE.questions.find((q) => q._id === f._id), body);
   else STORE.questions.push({ _id: nextId(), ...body });
@@ -2079,7 +2186,7 @@ const ACTIONS = {
   "rt-field": (el) => { S.typeForm = { ...S.typeForm, [el.dataset.field]: el.value, dirty: true }; },
   "rt-cancel": () => { S.typeForm = null; },
   "rt-save": () => api(saveRiskType),
-  "q-add": () => { S.qForm = { text: "", label: "", source: "Ask", derivedFrom: "", options: [{ label: "", weightage: "" }, { label: "", weightage: "" }] }; },
+  "q-add": () => { S.qForm = { text: "", source: "Ask", derivedFrom: "", matchType: "", options: [{ label: "", weightage: "" }, { label: "", weightage: "" }] }; },
   "q-arrange": () => { S.order = STORE.questions.map((q) => q._id); },
   "q-up": (el) => {
     const i = Number(el.dataset.index);
@@ -2099,7 +2206,13 @@ const ACTIONS = {
     const q = STORE.questions.find((x) => x._id === el.dataset.id);
     S.qForm = { ...q, options: q.options.map((o) => ({ ...o })) };
   },
-  "q-field": (el) => { S.qForm = { ...S.qForm, [el.dataset.field]: el.type === "checkbox" ? el.checked : el.value, dirty: true }; },
+  "q-field": (el) => {
+    const f = { ...S.qForm, [el.dataset.field]: el.type === "checkbox" ? el.checked : el.value, dirty: true };
+    // A matching type that doesn't suit the newly chosen data is cleared.
+    const kind = deriveField(f.derivedFrom)?.kind;
+    if (f.matchType && !matchAllowed(f.matchType, kind)) f.matchType = "";
+    S.qForm = f;
+  },
   "q-opt-field": (el) => {
     const options = S.qForm.options.map((o, i) => (i === Number(el.dataset.index) ? { ...o, [el.dataset.field]: el.value } : o));
     S.qForm = { ...S.qForm, options, dirty: true };
