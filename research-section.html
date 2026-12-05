@@ -3,12 +3,19 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Research Section — Prototype</title>
+<title>Research Section — Prototype v2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" rel="stylesheet" />
+<!-- Every dropdown is searchable: Tom Select turns each .form-select into a type-to-filter box after render. -->
+<link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <style>
+.ts-dropdown { z-index: 2050; font-size: 13px; }
+.ts-wrapper.form-select-sm .ts-control, .ts-wrapper.form-select-sm .ts-control input { font-size: 13px; }
+.ts-wrapper.form-select { padding: 0; }
+.ts-wrapper .ts-control { min-height: 0; }
 /* ================= App shell (from src/assets/css/style.css) ================= */
 body { font-family: "Poppins", sans-serif; background-color: #f0f4f9; color: #334155; }
 a { color: #1e3d73; text-decoration: none; }
@@ -180,6 +187,9 @@ button.cp-row-head:hover { background: #f6f8ff; }
 .cp-modal-xl { max-width: 1140px; }
 .cp-modal-xl .cp-modal-scroll { overflow-x: hidden; }
 .rh-slots th { color: var(--cp-muted); font-size: 12px; font-weight: 600; }
+button.cp-rank-item { width: 100%; text-align: left; }
+button.cp-rank-item:hover { border-color: var(--cp-primary); }
+.cp-prio-box { padding: 10px 12px; border: 1px solid var(--cp-border); border-radius: 8px; background: #fbfcff; }
 
 /* ================= Prototype only ================= */
 .proto-banner { display: flex; align-items: center; gap: 10px; margin-bottom: 1.25rem; padding: 10px 16px; border: 1px solid #fde68a; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 13px; }
@@ -206,29 +216,29 @@ button.cp-row-head:hover { background: #f6f8ff; }
         <span class="menu-icon"><i class="fas fa-search-dollar"></i></span><span class="main-sidenav">Research</span><i class="fas fa-chevron-up"></i>
       </button>
       <ul class="nav-content">
-        <li>
+        <li class="collapsed">
           <button type="button" class="navc sub" onclick="this.parentElement.classList.toggle('collapsed')">
             <span class="menu-icon"><i class="fas fa-layer-group"></i></span><span class="main-sidenav">Scheme Classification</span><i class="fas fa-chevron-up"></i>
           </button>
           <ul class="nav-content" id="research-nav"></ul>
         </li>
-        <li>
+        <li class="collapsed">
           <button type="button" class="navc sub" onclick="this.parentElement.classList.toggle('collapsed')">
             <span class="menu-icon"><i class="fas fa-user-shield"></i></span><span class="main-sidenav">Risk Profiling</span><i class="fas fa-chevron-up"></i>
           </button>
           <ul class="nav-content" id="risk-nav"></ul>
         </li>
-        <li>
+        <li class="collapsed">
           <button type="button" class="navc sub" onclick="this.parentElement.classList.toggle('collapsed')">
             <span class="menu-icon"><i class="fas fa-shopping-basket"></i></span><span class="main-sidenav">Product Basket</span><i class="fas fa-chevron-up"></i>
           </button>
           <ul class="nav-content" id="product-nav"></ul>
         </li>
-        <li>
+        <li class="collapsed">
           <button type="button" class="navc sub" onclick="this.parentElement.classList.toggle('collapsed')">
-            <span class="menu-icon"><i class="fas fa-file-invoice-dollar"></i></span><span class="main-sidenav">Taxation</span><i class="fas fa-chevron-up"></i>
+            <span class="menu-icon"><i class="fas fa-cog"></i></span><span class="main-sidenav">Settings</span><i class="fas fa-chevron-up"></i>
           </button>
-          <ul class="nav-content" id="tax-nav"></ul>
+          <ul class="nav-content" id="settings-nav"></ul>
         </li>
       </ul>
     </li>
@@ -238,7 +248,7 @@ button.cp-row-head:hover { background: #f6f8ff; }
 <main id="main" class="cp-page">
   <div class="proto-banner">
     <i class="fas fa-info-circle"></i>
-    <span><strong>Prototype for review.</strong> All AMCs, schemes and saved portfolios are mock data. Saves are kept only until you refresh the page.</span>
+    <span><strong>Prototype for review.</strong> All AMCs, schemes and saved funds are mock data. Saves are kept only until you refresh the page.</span>
   </div>
   <div class="content-wrapper" id="content"></div>
 </main>
@@ -275,13 +285,15 @@ const CATEGORIES = {
   Commodity: [cat(40, "Gold Fund"), cat(41, "Silver Fund")],
 };
 const ALL_CATEGORIES = Object.values(CATEGORIES).flat();
-const PLANS = ["Direct Plan - Growth", "Regular Plan - Growth", "Direct Plan - IDCW"];
+const PLANS = ["Direct Plan - Growth", "Regular Plan - Growth", "Regular Plan - IDCW", "Direct Plan - IDCW"];
+// Only regular plans (Growth, IDCW / payout) can take a priority; direct plans never do.
+const canPrioritise = (schemeName) => /Regular Plan/i.test(schemeName);
 
-// 0–3 schemes per AMC and category, always the same for the same pair. About a quarter have none,
+// 0–4 schemes per AMC and category, always the same for the same pair. About a fifth have none,
 // so the "No schemes in this category for …" warning shows up.
 function schemesOf(amc, category) {
-  // Aditya Birla Technology gets all 3 plans so the Satellite → Core example shows a multi-plan move.
-  const count = amc.amc_name === "Aditya Birla SL MF" && category.classcode === 34 ? 3 : (amc.amc_code * 7 + category.classcode * 13) % 4;
+  // Aditya Birla Technology gets all 4 plans so the Underwatch → Satisfactory example shows a multi-plan move.
+  const count = amc.amc_name === "Aditya Birla SL MF" && category.classcode === 34 ? 4 : (amc.amc_code * 7 + category.classcode * 13) % 5;
   const brand = amc.amc_name.replace(/ MF$/, "");
   const topic = category.sub_category !== category.category ? category.sub_category : category.category.replace(/ Fund$/, "");
   return Array.from({ length: count }, (_, i) => ({
@@ -320,11 +332,12 @@ const keepValidPriorities = (priorities, amcGroups, slots) => {
 };
 
 // Saved shape: every scheme, prioritised first in order, then the rest with priority null.
-// `prefs` (Satellite only) adds `reason` (null if none) and `existingSips` ("Continue" | "Pause").
+// `prefs` (Underwatch only) adds `reason` (a reason title, or "Other" with `reasonText`; null if none)
+// and `existingSips`: what happens to the scheme's existing recurring orders, SIP or STP ("Pause" | "Continue").
 const buildBody = ({ category, classCode, amcGroups, priorities, prefs }) => {
   const schemes = amcGroups.flatMap((g) => g.schemes.map((s) => ({
     amcCode: g.amcCode, amcName: g.amcName, schemeName: s.s_name, schemeCode: s.schemecode, priority: priorities[s.schemecode] || null,
-    ...(prefs && { reason: prefs[s.schemecode]?.reason || null, existingSips: prefs[s.schemecode]?.sips || "Continue" }),
+    ...(prefs && reasonFields(prefs[s.schemecode])),
   })));
   const prioritised = schemes.filter((s) => s.priority).sort((a, b) => a.priority - b.priority);
   return { category, classCode, amcs: [...prioritised, ...schemes.filter((s) => !s.priority)] };
@@ -335,7 +348,7 @@ const editState = (portfolio) => {
   const prefs = {};
   portfolio.amcs.forEach((el) => {
     if (el.priority) priorities[el.schemeCode] = el.priority;
-    if (el.reason || el.existingSips) prefs[el.schemeCode] = { reason: el.reason || "", sips: el.existingSips || "Continue" };
+    if (el.reason || el.existingSips) prefs[el.schemeCode] = { reason: el.reason || "", reasonText: el.reasonText || "", sips: el.existingSips || "Pause" };
   });
   return { amcCodes: [...new Set(portfolio.amcs.map((el) => el.amcCode))], priorities, prefs };
 };
@@ -346,40 +359,35 @@ const editState = (portfolio) => {
    ===================================================================== */
 const KINDS = {
   core: {
-    title: "Core Portfolio", icon: "fa-briefcase",
+    title: "Satisfactory", icon: "fa-briefcase",
     path: "/research/core-portfolio", editPath: "/research/core-portfolio/edit", listPath: "/research/core-portfolios-list",
     slots: (n) => Array.from({ length: n }, (_, i) => 2 * i + 1), // P1, P3, P5 …
   },
   satellite: {
-    title: "Satellite Portfolio", icon: "fa-satellite",
+    title: "Underwatch", icon: "fa-satellite",
     path: "/research/satellite-portfolio", editPath: "/research/satellite-portfolio/edit", listPath: "/research/satellite-portfolios-list",
     slots: (n) => Array.from({ length: n }, (_, i) => 2 * i + 2), // P2, P4, P6 …
   },
   emergency: {
-    // Schemes recommended for a client's emergency fund. Separate from Core and Satellite.
-    title: "Emergency Fund Portfolio", icon: "fa-life-ring",
+    // Schemes recommended for a client's emergency fund. Separate from Satisfactory and Underwatch. No priorities.
+    title: "Emergency Funds", icon: "fa-life-ring", noPriority: true,
     path: "/research/emergency-portfolio", editPath: "/research/emergency-portfolio/edit", listPath: "/research/emergency-portfolios-list",
-    slots: (n) => Array.from({ length: n }, (_, i) => i + 1), // P1, P2, P3 …
+    slots: () => [],
   },
   residual: {
-    // Not saved: the AMCs left after Core and Satellite, worked out each time.
-    title: "Residual Portfolio", icon: "fa-puzzle-piece", listPath: "/research/residual-portfolios-list",
+    // Not saved: the AMCs left after Satisfactory and Underwatch, worked out each time.
+    title: "Residual AMCs", icon: "fa-puzzle-piece", listPath: "/research/residual-portfolios-list",
   },
 };
 
 // [link, icon, label, other pages that highlight this link]. Each section is created from its
 // list page ("New …"), so the create and edit pages have no link of their own.
 const NAV = [
-  ["/research/core-portfolios-list", "fa-briefcase", "Core Portfolios", ["/research/core-portfolio", "/research/core-portfolio/edit"]],
-  ["/research/satellite-portfolios-list", "fa-satellite", "Satellite Portfolios", ["/research/satellite-portfolio", "/research/satellite-portfolio/edit"]],
-  ["/research/emergency-portfolios-list", "fa-life-ring", "Emergency Fund Portfolios", ["/research/emergency-portfolio", "/research/emergency-portfolio/edit"]],
-  ["/research/residual-portfolios-list", "fa-puzzle-piece", "Residual Portfolios"],
+  ["/research/core-portfolios-list", "fa-briefcase", "Satisfactory", ["/research/core-portfolio", "/research/core-portfolio/edit"]],
+  ["/research/satellite-portfolios-list", "fa-satellite", "Underwatch", ["/research/satellite-portfolio", "/research/satellite-portfolio/edit"]],
+  ["/research/emergency-portfolios-list", "fa-life-ring", "Emergency Funds", ["/research/emergency-portfolio", "/research/emergency-portfolio/edit"]],
+  ["/research/residual-portfolios-list", "fa-puzzle-piece", "Residual AMCs"],
   ["/research/switch-target", "fa-random", "Switch Target"],
-];
-
-const SATELLITE_REASONS = [
-  "Manager change", "Underperformed for 2+ quarters", "AUM falling", "Style drift",
-  "Mandate change", "Track record under 3 years", "Credit event (debt)", "Other",
 ];
 
 /* ---------- Saved portfolios (in memory) ---------- */
@@ -387,12 +395,43 @@ let idSeq = 1;
 const nextId = () => "pf" + idSeq++;
 const STORE = { core: [], satellite: [], emergency: [], switchTargets: {} }; // switchTargets: amcCode → schemeCode
 
+// Underwatch reasons, kept under Settings → Underwatch Reasons. The title and description are shown in the app.
+// "Other" is always offered as well and takes a reason typed in (up to OTHER_REASON_LIMIT characters).
+const OTHER = "Other";
+const OTHER_REASON_LIMIT = 200;
+STORE.reasons = [
+  ["Manager change", "The fund manager who built this fund's record has left."],
+  ["Underperformed for 2+ quarters", "The fund has trailed its category and benchmark for two quarters or more."],
+  ["AUM falling", "Money is steadily leaving the fund."],
+  ["Style drift", "The fund now invests differently from its stated style."],
+  ["Mandate change", "The fund's objective or category has changed."],
+  ["Track record under 3 years", "The fund is too new to judge."],
+  ["Credit event (debt)", "A bond the fund holds was downgraded or defaulted."],
+].map(([title, description]) => ({ _id: nextId(), title, description }));
+const reasonTitles = () => [...STORE.reasons.map((r) => r.title), OTHER];
+
+// Reason and recurring-order fields saved on an Underwatch scheme. Existing recurring orders pause by default.
+const reasonFields = (pref = {}) => ({
+  reason: pref.reason || null,
+  reasonText: pref.reason === OTHER ? (pref.reasonText || "").trim() : null,
+  existingSips: pref.sips || "Pause",
+});
+// "Other" needs its reason typed in.
+const reasonMissing = (pref) => pref?.reason === OTHER && !(pref.reasonText || "").trim();
+const reasonLabel = (s) => (s.reason === OTHER ? s.reasonText || OTHER : s.reason);
+
 function seedPortfolio(kind, classCode, amcCount) {
   const category = ALL_CATEGORIES.find((c) => c.classcode === classCode);
-  const groups = getSchemes(AMC_LISTS[kind](classCode).map((a) => a.amc_code), classCode).filter((g) => g.schemes.length).slice(0, amcCount);
+  const groups = getSchemes(AMC_LISTS[kind](classCode).map((a) => a.amc_code), classCode).filter((g) => g.schemes.some((s) => canPrioritise(s.s_name))).slice(0, amcCount);
   const slots = KINDS[kind].slots(groups.length);
   const priorities = {};
-  groups.forEach((g, i) => { priorities[g.schemes[(i + classCode) % g.schemes.length].schemecode] = slots[i]; });
+  // A regular plan of each AMC takes a priority; the last AMC of the larger seeds is left without one,
+  // since priorities are optional.
+  groups.forEach((g, i) => {
+    if (!slots[i] || (amcCount > 4 && i === groups.length - 1)) return;
+    const regular = g.schemes.filter((s) => canPrioritise(s.s_name));
+    priorities[regular[(i + classCode) % regular.length].schemecode] = slots[i];
+  });
   const prefs = kind === "satellite" ? { [groups[0].schemes[0].schemecode]: { reason: "Style drift", sips: "Pause" } } : null;
   return { _id: nextId(), ...buildBody({ category: category.category, classCode, amcGroups: groups, priorities, prefs }) };
 }
@@ -441,12 +480,14 @@ function onRoute() {
   document.body.classList.remove("toggle-sidebar");
 
   const kind = Object.keys(KINDS).find((k) => [KINDS[k].path, KINDS[k].editPath, KINDS[k].listPath].includes(path));
-  if (!kind && ![SWITCH_PATH, RISK_TYPES_PATH, QUESTIONNAIRE_PATH, RISK_HORIZON_PATH, FIXED_BASKET_PATH, TAX_PATH, TAX_ASSIGN_PATH].includes(path)) return navigate(KINDS.core.listPath);
+  if (!kind && ![SWITCH_PATH, RISK_TYPES_PATH, QUESTIONNAIRE_PATH, RISK_HORIZON_PATH, FIXED_BASKET_PATH, TAX_PATH, CATEGORY_SETTINGS_PATH, REASONS_PATH].includes(path)) return navigate(KINDS.core.listPath);
 
   if (path === TAX_PATH) {
     S = { page: "tax", taxForm: null, del: null };
-  } else if (path === TAX_ASSIGN_PATH) {
-    S = { page: "tax-assign" };
+  } else if (path === CATEGORY_SETTINGS_PATH) {
+    S = { page: "category-settings", bulk: {} };
+  } else if (path === REASONS_PATH) {
+    S = { page: "reasons", reasonForm: null, del: null };
   } else if (path === RISK_HORIZON_PATH) {
     S = { page: "risk-horizon", cell: null };
   } else if (path === FIXED_BASKET_PATH) {
@@ -460,7 +501,7 @@ function onRoute() {
   } else if (kind === "residual") {
     S = { page: "residual-list", kind, resMove: null, amcEdit: null };
   } else if (path === KINDS[kind].listPath) {
-    S = { page: "list", kind, pageNo: 1, open: state?.newId ? { [state.newId]: true } : {}, newId: state?.newId, updated: state?.updated };
+    S = { page: "list", kind, pageNo: 1, search: "", open: state?.newId ? { [state.newId]: true } : {}, newId: state?.newId, updated: state?.updated };
   } else {
     startBuilder(kind, state?.portfolio);
   }
@@ -472,7 +513,7 @@ function onRoute() {
   document.getElementById("research-nav").innerHTML = navHtml(NAV);
   document.getElementById("risk-nav").innerHTML = navHtml(RISK_NAV);
   document.getElementById("product-nav").innerHTML = navHtml(PRODUCT_NAV);
-  document.getElementById("tax-nav").innerHTML = navHtml(TAX_NAV);
+  document.getElementById("settings-nav").innerHTML = navHtml(SETTINGS_NAV);
   render();
 }
 
@@ -511,12 +552,18 @@ const assetTypeStep = (num) => card(
     </button>`).join("")}</div>`
 );
 
+// A category is added once per section. One already added is shown but can't be picked: edit it from the list.
+const isAdded = (kind, classCode) => STORE[kind].some((p) => Number(p.classCode) === Number(classCode));
 const categorySelect = () => `
   <label class="cp-field-label" for="category">${S.assetType} Category</label>
   <select id="category" class="form-select" data-action="category">
     <option value="">Select category</option>
-    ${S.categories.map((c) => `<option value="${c.classcode}" ${String(c.classcode) === S.classCode ? "selected" : ""}>${categoryLabel(c)}</option>`).join("")}
-  </select>`;
+    ${S.categories.map((c) => {
+      const added = isAdded(S.kind, c.classcode);
+      return `<option value="${c.classcode}" ${String(c.classcode) === S.classCode ? "selected" : ""} ${added ? "disabled" : ""}>${categoryLabel(c)}${added ? " · already added" : ""}</option>`;
+    }).join("")}
+  </select>
+  ${S.categories.some((c) => isAdded(S.kind, c.classcode)) ? `<p class="text-muted cp-xs mt-1 mb-0">Categories already added can only be edited, from the <a href="#${KINDS[S.kind].listPath}">list</a>.</p>` : ""}`;
 
 // Step "Select AMCs": searchable grid, ticks or a single radio.
 function selectAmcs({ step, single, withFetch, emptyAmcNames = [], needsRefetch = false, title, text }) {
@@ -569,7 +616,7 @@ function selectAmcs({ step, single, withFetch, emptyAmcNames = [], needsRefetch 
 }
 
 /* =====================================================================
-   Core and Satellite Portfolio pages
+   Satisfactory and Underwatch pages
    ===================================================================== */
 function startBuilder(kind, editing) {
   const initial = editing ? editState(editing) : null;
@@ -610,10 +657,16 @@ function renderBuilder() {
       needsRefetch: !S.amcGroups.length && Object.keys(S.priorities).length > 0,
     });
   }
-  if (S.amcGroups.length) {
+  if (S.amcGroups.length && k.noPriority) {
     html += card(
-      stepHead(4, S.kind === "satellite" ? "Assign priority and set preferences" : "Assign priorities", `Give schemes a priority from P${slots[0]} (highest) to P${slots[slots.length - 1]}. Each priority holds one scheme, and each AMC can have only one prioritised scheme.`) +
-      // Satellite's table has two more columns, so it takes the full width and the slots go below it.
+      stepHead(4, "Review schemes", "Every scheme listed here is saved. Emergency funds have no priorities.") + schemesTable(slots) +
+      `<div class="d-flex justify-content-end mt-3"><button type="button" class="btn btn-primary cp-fetch-btn" data-action="save">
+        <i class="fas fa-check-circle me-2"></i>Save</button></div>`);
+  } else if (S.amcGroups.length) {
+    html += card(
+      stepHead(4, S.kind === "satellite" ? "Assign priority and set preferences" : "Assign priorities",
+        `Priorities are optional: set some, all or none. Only regular plans (Growth, IDCW / payout) can take one, from P${slots[0]} (highest) to P${slots[slots.length - 1]}. Each priority holds one scheme, and each AMC can have only one prioritised scheme.`) +
+      // Underwatch's table has two more columns, so it takes the full width and the slots go below it.
       (S.kind === "satellite"
         ? `<div class="row g-4"><div class="col-12">${schemesTable(slots)}</div><div class="col-12">${prioritySlots(slots, true)}</div></div>`
         : `<div class="row g-4"><div class="col-xl-8">${schemesTable(slots)}</div><div class="col-xl-4">${prioritySlots(slots)}</div></div>`)
@@ -622,18 +675,29 @@ function renderBuilder() {
   return html;
 }
 
-// Reason (none by default) and Existing SIPs (Continue by default) cells of one scheme.
+// Reason picker: a saved reason or "Other", which opens a box for a reason typed in (OTHER_REASON_LIMIT characters).
+// `action` handles the select; `textAction` the box. `id` keeps the caret in the box while typing.
+const reasonInput = (pref, action, textAction, id, dataAttrs = "") => `
+  <select class="form-select form-select-sm" data-action="${action}" ${dataAttrs}>
+    <option value="">Choose a reason</option>
+    ${reasonTitles().map((r) => `<option ${pref.reason === r ? "selected" : ""}>${esc(r)}</option>`).join("")}
+  </select>
+  ${pref.reason === OTHER ? `<input id="${id}" type="text" class="form-control form-control-sm mt-1 ${reasonMissing(pref) ? "is-invalid" : ""}" maxlength="${OTHER_REASON_LIMIT}"
+      placeholder="Type the reason" value="${esc(pref.reasonText || "")}" data-action="${textAction}" ${dataAttrs} />
+    <span class="d-block text-end text-muted cp-xs">${(pref.reasonText || "").length} / ${OTHER_REASON_LIMIT}</span>` : ""}`;
+
+// What happens to the scheme's existing recurring orders (SIP or STP). Pause by default.
+const ordersSelect = (value, action, dataAttrs = "") => `
+  <select class="form-select form-select-sm ${value === "Pause" ? "text-danger fw-semibold" : ""}" data-action="${action}" ${dataAttrs}>
+    ${["Pause", "Continue"].map((o) => `<option ${value === o ? "selected" : ""}>${o}</option>`).join("")}
+  </select>`;
+
+// Reason (none by default) and Existing recurring orders (Pause by default) cells of one scheme.
 const prefCells = (code) => {
   const pref = S.prefs[code] || {};
-  const sips = pref.sips || "Continue";
-  return `
-    <td><select class="form-select form-select-sm" data-action="set-reason" data-code="${code}">
-      <option value="">Choose a reason</option>
-      ${SATELLITE_REASONS.map((r) => `<option ${pref.reason === r ? "selected" : ""}>${r}</option>`).join("")}
-    </select></td>
-    <td><select class="form-select form-select-sm ${sips === "Pause" ? "text-danger fw-semibold" : ""}" data-action="set-sips" data-code="${code}">
-      ${["Continue", "Pause"].map((o) => `<option ${sips === o ? "selected" : ""}>${o}</option>`).join("")}
-    </select></td>`;
+  const attrs = `data-code="${code}"`;
+  return `<td>${reasonInput(pref, "set-reason", "set-reason-text", `reason-text-${code}`, attrs)}</td>
+    <td>${ordersSelect(pref.sips || "Pause", "set-sips", attrs)}</td>`;
 };
 
 function schemesTable(slots) {
@@ -643,9 +707,10 @@ function schemesTable(slots) {
     .map((g) => ({ ...g, visible: g.schemes.filter((s) => s.s_name.toLowerCase().includes(query) && (!S.prioritisedOnly || S.priorities[s.schemecode])) }))
     .filter((g) => g.visible.length);
 
-  // Satellite also takes a reason and what to do with existing SIPs, per scheme.
+  // Underwatch also takes a reason and what to do with existing recurring orders, per scheme. Emergency has no priority.
   const withPrefs = S.kind === "satellite";
-  const cols = withPrefs ? 4 : 2;
+  const withPriority = !KINDS[S.kind].noPriority;
+  const cols = 1 + (withPriority ? 1 : 0) + (withPrefs ? 2 : 0);
   let rows = !groups.length ? `<tr><td colspan="${cols}" class="text-center text-muted py-4">No schemes match.</td></tr>` : "";
   groups.forEach((g) => {
     const open = !S.collapsed.includes(g.amcCode);
@@ -662,17 +727,20 @@ function schemesTable(slots) {
     g.visible.forEach((s) => {
       const current = S.priorities[s.schemecode];
       const locked = holder && holder.schemecode !== s.schemecode;
-      rows += `<tr id="scheme-${s.schemecode}" class="${S.flash === s.schemecode ? "cp-flash" : ""}">
-        <td><div class="cp-scheme-name">${esc(s.s_name)}</div><div class="text-muted small">Code ${s.schemecode}</div></td>
-        <td><select class="form-select form-select-sm cp-prio ${current ? "set" : ""}" data-action="set-priority" data-code="${s.schemecode}"
+      const priorityCell = !withPriority ? ""
+        : !canPrioritise(s.s_name) ? `<td><span class="text-muted small">Direct plan · no priority</span></td>`
+        : `<td><select class="form-select form-select-sm cp-prio ${current ? "set" : ""}" data-action="set-priority" data-code="${s.schemecode}"
             ${locked ? 'disabled title="This AMC already has a prioritised scheme"' : ""}>
-          <option value="">${locked ? "AMC already prioritised" : "Set priority"}</option>
+          <option value="">${locked ? "AMC already prioritised" : "No priority"}</option>
           ${slots.map((p) => {
             const h = holderOf(p);
             const taken = h && Number(h) !== s.schemecode;
             return `<option value="${p}" ${current === p ? "selected" : ""} ${taken ? "disabled" : ""}>P${p}${taken ? " · taken" : ""}</option>`;
           }).join("")}
-        </select></td>${withPrefs ? prefCells(s.schemecode) : ""}</tr>`;
+        </select></td>`;
+      rows += `<tr id="scheme-${s.schemecode}" class="${S.flash === s.schemecode ? "cp-flash" : ""}">
+        <td><div class="cp-scheme-name">${esc(s.s_name)}</div><div class="text-muted small">Code ${s.schemecode}</div></td>
+        ${priorityCell}${withPrefs ? prefCells(s.schemecode) : ""}</tr>`;
     });
   });
 
@@ -682,25 +750,26 @@ function schemesTable(slots) {
         <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
         <input id="scheme-search" type="search" class="form-control" placeholder="Search scheme" value="${esc(S.schemeSearch)}" data-action="scheme-search" />
       </div>
-      <div class="form-check form-switch mb-0">
+      ${withPriority ? `<div class="form-check form-switch mb-0">
         <input id="prioritised-only" type="checkbox" class="form-check-input" ${S.prioritisedOnly ? "checked" : ""} data-action="prioritised-only" />
         <label class="form-check-label" for="prioritised-only">Prioritised only</label>
-      </div>
+      </div>` : ""}
     </div>
     <div class="cp-table-wrap"><table class="table cp-table align-middle mb-0">
-      <thead><tr><th>Scheme</th><th style="width:${withPrefs ? 200 : 220}px">Priority</th>
-        ${withPrefs ? `<th style="width:240px">Reason</th><th style="width:150px">Existing SIPs</th>` : ""}</tr></thead>
+      <thead><tr><th>Scheme</th>${withPriority ? `<th style="width:${withPrefs ? 200 : 220}px">Priority</th>` : ""}
+        ${withPrefs ? `<th style="width:260px">Reason</th><th style="width:170px">Existing recurring orders<small class="d-block text-muted text-capitalize fw-normal">SIP / STP</small></th>` : ""}</tr></thead>
       <tbody>${rows}</tbody>
     </table></div>`;
 }
 
-// `wide`: the panel spans the page (Satellite), so the slots sit in a grid and it doesn't stick.
+// `wide`: the panel spans the page (Underwatch), so the slots sit in a grid and it doesn't stick.
 function prioritySlots(slots, wide = false) {
   const k = KINDS[S.kind];
   const holders = {};
   S.amcGroups.forEach((g) => g.schemes.forEach((s) => { const p = S.priorities[s.schemecode]; if (p) holders[p] = { s, amcName: g.amcName }; }));
   const assigned = Object.keys(holders).length;
-  const remaining = slots.length - assigned;
+  // Priorities are optional. Underwatch only needs a typed reason wherever "Other" is chosen.
+  const needsReason = S.kind === "satellite" && S.amcGroups.some((g) => g.schemes.some((s) => reasonMissing(S.prefs[s.schemecode])));
   const slotHtml = (p) => holders[p]
     ? `<button type="button" class="cp-slot filled" data-action="find" data-code="${holders[p].s.schemecode}">
         <span class="cp-slot-num">P${p}</span>
@@ -713,14 +782,14 @@ function prioritySlots(slots, wide = false) {
       <h3 class="cp-slots-title">${k.title} · ${esc(S.editing ? S.editing.category : S.assetType)}</h3>
       <span class="cp-tag">${assigned} / ${slots.length} assigned</span>
     </div>
-    <p class="text-muted small mb-3">Click a filled priority to find its scheme in the table.</p>
+    <p class="text-muted small mb-3">Priorities are optional. Click a filled priority to find its scheme in the table.</p>
     ${wide
       ? `<div class="row gx-2">${slots.map((p) => `<div class="col-md-6 col-xl-4">${slotHtml(p)}</div>`).join("")}</div>`
       : slots.map(slotHtml).join("")}
-    ${remaining > 0 ? `<p class="small text-danger mb-0 mt-2">Assign ${remaining} more ${remaining === 1 ? "priority" : "priorities"} to save.</p>` : ""}
+    ${needsReason ? `<p class="small text-danger mb-0 mt-2">Type the reason for every scheme where the reason is Other.</p>` : ""}
     <div class="d-flex gap-2 mt-3 ${wide ? "justify-content-end" : ""}">
-      <button type="button" class="btn btn-primary cp-fetch-btn ${wide ? "" : "flex-grow-1"} justify-content-center" data-action="save" ${remaining > 0 ? "disabled" : ""}>
-        <i class="fas fa-check-circle me-2"></i>Save ${k.title.toLowerCase()}</button>
+      <button type="button" class="btn btn-primary cp-fetch-btn ${wide ? "" : "flex-grow-1"} justify-content-center" data-action="save" ${needsReason ? "disabled" : ""}>
+        <i class="fas fa-check-circle me-2"></i>Save</button>
       <button type="button" class="btn btn-outline-secondary" title="Clear all priorities" data-action="reset" ${!assigned ? "disabled" : ""}><i class="fas fa-undo"></i></button>
     </div></div>`;
 }
@@ -729,6 +798,7 @@ function saveBuilder() {
   const k = KINDS[S.kind];
   const ed = S.editing;
   const selected = ed || S.categories.find((c) => String(c.classcode) === S.classCode);
+  if (!ed && isAdded(S.kind, selected.classcode)) return toast(`${categoryLabel(selected)} is already added. Edit it from the list.`);
   const body = buildBody({
     category: selected.category, classCode: ed ? ed.classCode : selected.classcode, amcGroups: S.amcGroups, priorities: S.priorities,
     prefs: S.kind === "satellite" ? S.prefs : null,
@@ -775,73 +845,127 @@ function portfolioRow(p, isNew, newLabel) {
         </span>
         <i class="fas fa-chevron-down cp-row-chevron"></i>
       </button>
-      <button type="button" class="cp-row-edit" title="Edit portfolio" data-action="edit" data-id="${p._id}"><i class="fas fa-pen" style="font-size:12px"></i></button>
+      <button type="button" class="cp-row-edit" title="Edit" data-action="edit" data-id="${p._id}"><i class="fas fa-pen" style="font-size:12px"></i></button>
     </div>
     ${open ? `<div class="cp-row-body">
-      ${!schemes.length ? `<div class="text-muted small">No schemes in this portfolio.</div>` : ""}
+      ${!schemes.length ? `<div class="text-muted small">No schemes here.</div>` : ""}
       ${listed.length ? `<ol class="cp-rank">${listed.map((s) => `<li class="cp-rank-item">
           ${hasRanks ? `<span class="cp-rank-num">P${s.priority}</span>` : ""}
           ${logo(s.amcCode, s.amcName)}
           <span class="cp-scheme-name cp-one-line flex-grow-1">${esc(s.schemeName)}</span>
-          ${s.reason ? `<span class="cp-tag d-none d-md-inline">${esc(s.reason)}</span>` : ""}
-          ${s.existingSips === "Pause" ? `<span class="cp-status text-nowrap">SIPs paused</span>` : ""}
+          ${s.reason ? `<span class="cp-tag d-none d-md-inline text-truncate" style="max-width:220px" title="${esc(reasonLabel(s))}">${esc(reasonLabel(s))}</span>` : ""}
+          ${s.existingSips === "Pause" ? `<span class="cp-status text-nowrap">Recurring orders paused</span>` : ""}
           <span class="text-muted cp-xs text-nowrap d-none d-md-inline">${esc(s.amcName)} · ${s.schemeCode}</span>
-          ${s.priority && MOVE_TO[S.kind] ? `<button type="button" class="btn btn-outline-primary cp-move-btn" data-action="move-open" data-id="${p._id}" data-code="${s.schemeCode}"><i class="fas fa-exchange-alt me-1"></i>Move to ${SHORT_NAME[MOVE_TO[S.kind]]}</button>` : ""}
+          ${MOVE_TO[S.kind] ? `<button type="button" class="btn btn-outline-primary cp-move-btn" data-action="move-open" data-id="${p._id}" data-code="${s.schemeCode}"><i class="fas fa-exchange-alt me-1"></i>Move to ${SHORT_NAME[MOVE_TO[S.kind]]}</button>` : ""}
           <button type="button" class="cp-icon-btn danger" title="Remove scheme" data-action="rm-open" data-id="${p._id}" data-code="${s.schemeCode}"><i class="fas fa-trash-alt"></i></button></li>`).join("")}</ol>` : ""}
       ${hasRanks && unranked.length ? `<div class="mt-3"><div class="cp-subhead">Not prioritised · ${unranked.length}</div>
-        <div class="d-flex flex-wrap gap-2">${unranked.map((s) => `<span class="cp-chip d-inline-flex align-items-center gap-2" title="${esc(s.amcName)} · ${s.schemeCode}${s.reason ? ` · ${esc(s.reason)}` : ""}">${esc(s.schemeName)}${s.existingSips === "Pause" ? " · SIPs paused" : ""}
+        <div class="d-flex flex-wrap gap-2">${unranked.map((s) => `<span class="cp-chip d-inline-flex align-items-center gap-2" title="${esc(s.amcName)} · ${s.schemeCode}${s.reason ? ` · ${esc(reasonLabel(s))}` : ""}">${esc(s.schemeName)}${s.existingSips === "Pause" ? " · Recurring orders paused" : ""}
+          ${MOVE_TO[S.kind] ? `<button type="button" class="btn btn-link p-0 cp-xs fw-semibold" title="Move to ${SHORT_NAME[MOVE_TO[S.kind]]}" data-action="move-open" data-id="${p._id}" data-code="${s.schemeCode}">Move</button>` : ""}
           <button type="button" class="btn-close" style="font-size:9px;" aria-label="Remove scheme" title="Remove scheme" data-action="rm-open" data-id="${p._id}" data-code="${s.schemeCode}"></button></span>`).join("")}</div></div>` : ""}
     </div>` : ""}
   </article>`;
 }
 
-/* ---------- Move between Core and Satellite ---------- */
+/* ---------- Move between Satisfactory and Underwatch ---------- */
 const MOVE_TO = { core: "satellite", satellite: "core" };
-const SHORT_NAME = { core: "Core", satellite: "Satellite", emergency: "Emergency" };
+const SHORT_NAME = { core: "Satisfactory", satellite: "Underwatch", emergency: "Emergency" };
 
 // "Aditya Birla SL Technology Fund - Direct Plan - Growth" → "Aditya Birla SL Technology Fund"
 const fundName = (schemeName) => schemeName.split(" - ")[0];
 
-// A scheme moves together with its other plans (Direct/Regular, Growth/IDCW) in the same portfolio.
-// They go to the other side's portfolio of the same category, or a new one. Each AMC holds one
-// priority, so the clicked plan gets the next free slot there only if its AMC has none yet;
-// the other plans are added without a priority. Plans already in the target are left as they are.
+// A scheme moves together with its other plans (Direct/Regular, Growth/IDCW) in the same list.
+// They go to the other side's entry for the same category, or a new one. Plans already there are left as they are.
+// No priority is given automatically: the team either skips it or sets one by hand (see priorityPicker).
 function movePlan() {
   const from = STORE[S.kind].find((p) => p._id === S.move.id);
   const scheme = from.amcs.find((s) => s.schemeCode === S.move.code);
   const toKind = MOVE_TO[S.kind];
   const target = STORE[toKind].find((p) => Number(p.classCode) === Number(from.classCode));
-  const targetSchemes = target ? target.amcs : [];
-  const ranked = targetSchemes.filter((s) => s.priority);
-  const inTarget = (s) => targetSchemes.some((t) => t.schemeCode === s.schemeCode);
-  const priority = ranked.some((s) => s.amcCode === scheme.amcCode) || inTarget(scheme) ? null : KINDS[toKind].slots(ranked.length + 1).pop();
+  const inTarget = (s) => (target ? target.amcs : []).some((t) => t.schemeCode === s.schemeCode);
   const plans = from.amcs.filter((s) => s.amcCode === scheme.amcCode && fundName(s.schemeName) === fundName(scheme.schemeName));
-  // Satellite keeps the reason and Existing SIPs chosen in the dialog; Core has neither.
-  const moved = plans.filter((s) => !inTarget(s)).map(({ reason, existingSips, ...s }) => ({
-    ...s, priority: s.schemeCode === scheme.schemeCode ? priority : null,
-    ...(toKind === "satellite" && { reason: S.move.reason || null, existingSips: S.move.sips }),
-  }));
-  return { from, scheme, toKind, target, plans, moved };
+  const moving = plans.filter((s) => !inTarget(s)).map(({ reason, reasonText, existingSips, priority, ...s }) => s);
+  return { from, scheme, toKind, plans, moving };
+}
+
+// Priority picker of a move: skip (the default) or set one by hand on a regular plan, in a free priority
+// of the target category. An AMC holds one priority per category, so it can't be set if the AMC already has one.
+// `dialog` names the state it edits: "move" or "resMove".
+function priorityChoices(toKind, classCode, plans, amcCode) {
+  const target = STORE[toKind].find((p) => Number(p.classCode) === Number(classCode));
+  const ranked = target ? target.amcs.filter((s) => s.priority) : [];
+  const regular = plans.filter((s) => canPrioritise(s.schemeName));
+  const blocked = ranked.some((s) => s.amcCode === amcCode) ? "This AMC already has a prioritised scheme in this category."
+    : !regular.length ? "Only regular plans can take a priority, and this fund has none here." : "";
+  // Free priorities: any gap below the highest one in use, and the next one after it.
+  const taken = new Set(ranked.map((s) => s.priority));
+  const highest = Math.max(0, ...ranked.map((s) => s.priority));
+  const free = KINDS[toKind].slots(highest + 2).filter((p) => !taken.has(p) && p <= highest + 2);
+  return { regular, blocked, free };
+}
+
+function priorityPicker(m, dialog, toKind, classCode, plans, amcCode) {
+  const { regular, blocked, free } = priorityChoices(toKind, classCode, plans, amcCode);
+  const set = m.prio === "set" && !blocked;
+  const attrs = `data-dialog="${dialog}"`;
+  return `<div class="cp-prio-box mb-2">
+    <label class="cp-field-label">Priority</label>
+    <div class="d-flex gap-3 mb-1">${[["skip", "Skip priority"], ["set", "Set priority"]].map(([v, text]) => `
+      <label class="form-check mb-0"><input type="radio" name="${dialog}-prio" class="form-check-input" value="${v}" data-action="dlg-prio" ${attrs}
+        ${(v === "set" ? set : !set) ? "checked" : ""} ${v === "set" && blocked ? "disabled" : ""} />
+        <span class="form-check-label small">${text}</span></label>`).join("")}</div>
+    ${blocked ? `<p class="text-muted cp-xs mb-0">${blocked}</p>` : ""}
+    ${set ? `<div class="row g-2 mt-1">
+      <div class="col-sm-8"><label class="cp-field-label">Plan (regular only)</label>
+        <select class="form-select form-select-sm" data-action="dlg-field" data-field="prioPlan" ${attrs}><option value="">Choose a plan</option>
+          ${regular.map((s) => `<option value="${s.schemeCode}" ${String(m.prioPlan) === String(s.schemeCode) ? "selected" : ""}>${esc(s.schemeName)}</option>`).join("")}</select></div>
+      <div class="col-sm-4"><label class="cp-field-label">Priority</label>
+        <select class="form-select form-select-sm" data-action="dlg-field" data-field="prioSlot" ${attrs}><option value="">Choose</option>
+          ${free.map((p) => `<option value="${p}" ${String(m.prioSlot) === String(p) ? "selected" : ""}>P${p}</option>`).join("")}</select></div>
+      <p class="text-muted cp-xs mb-0">Only free priorities are listed. The fund's other plans move without a priority.</p></div>` : ""}
+  </div>`;
+}
+
+// Reason (with a typed reason for "Other") and existing recurring orders (Pause by default), for a move into Underwatch.
+const underwatchFields = (m, dialog) => `
+  <div class="mb-2"><label class="cp-field-label">Reason</label>${reasonInput(m, "dlg-field", "dlg-reason-text", `${dialog}-reason-text`, `data-dialog="${dialog}" data-field="reason"`)}</div>
+  <div class="mb-2"><label class="cp-field-label">Existing recurring orders (SIP / STP)</label>${ordersSelect(m.sips, "dlg-field", `data-dialog="${dialog}" data-field="sips"`)}</div>`;
+
+// A move can go ahead once a set priority has its plan and slot, and an "Other" reason is typed in.
+const moveReady = (m, toKind) => (m.prio !== "set" || (m.prioPlan && m.prioSlot)) && !(toKind === "satellite" && reasonMissing(m));
+
+// The plans as saved in the target: the chosen plan gets the set priority, if any; Underwatch keeps the reason.
+const movedPlans = (plans, m, toKind) => plans.map((s) => ({
+  ...s, priority: m.prio === "set" && String(s.schemeCode) === String(m.prioPlan) ? Number(m.prioSlot) : null,
+  ...(toKind === "satellite" && reasonFields(m)),
+}));
+
+function addToCategory(kind, category, classCode, schemes) {
+  const target = STORE[kind].find((p) => Number(p.classCode) === Number(classCode));
+  if (!target) STORE[kind].unshift({ _id: nextId(), category, classCode, amcs: ordered(schemes) });
+  else target.amcs = ordered([...target.amcs, ...schemes]);
 }
 
 function moveDialog() {
-  const { scheme, toKind } = movePlan();
-  return `<div class="cp-modal"><div class="cp-modal-box" role="dialog" aria-modal="true">
-    <h6 class="mb-2">Move this scheme to ${SHORT_NAME[toKind]}?</h6>
-    <div class="d-flex align-items-center gap-2 mb-3 small">${logo(scheme.amcCode, scheme.amcName)}<span class="cp-scheme-name">${esc(scheme.schemeName)}</span></div>
-    ${toKind === "satellite" ? `<div class="mb-2"><label class="cp-field-label">Reason</label>
-        <select class="form-select form-select-sm" data-action="move-reason"><option value="">Choose a reason</option>
-          ${SATELLITE_REASONS.map((r) => `<option ${S.move.reason === r ? "selected" : ""}>${r}</option>`).join("")}</select></div>
-      <div class="mb-3"><label class="cp-field-label">Existing SIPs</label>
-        <select class="form-select form-select-sm ${S.move.sips === "Pause" ? "text-danger fw-semibold" : ""}" data-action="move-sips">
-          ${["Continue", "Pause"].map((o) => `<option ${S.move.sips === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>` : ""}
-    <div class="d-flex justify-content-end gap-2">
+  const { from, scheme, toKind, moving } = movePlan();
+  const ready = moveReady(S.move, toKind);
+  return `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
+    <h6 class="mb-2">Move this fund to ${SHORT_NAME[toKind]}?</h6>
+    <div class="cp-modal-scroll">
+    <div class="d-flex align-items-center gap-2 mb-2 small">${logo(scheme.amcCode, scheme.amcName)}<span class="cp-scheme-name">${esc(fundName(scheme.schemeName))}</span></div>
+    ${moving.length ? `<div class="mb-2"><label class="cp-field-label">Plans that move · ${moving.length}</label>
+      <ol class="cp-rank">${moving.map((s) => `<li class="cp-rank-item small"><span class="cp-scheme-name flex-grow-1">${esc(s.schemeName)}</span><span class="text-muted cp-xs">Code ${s.schemeCode}</span></li>`).join("")}</ol></div>
+      ${priorityPicker(S.move, "move", toKind, from.classCode, moving, scheme.amcCode)}`
+      : `<p class="small text-muted">All its plans are already in ${SHORT_NAME[toKind]}; they will only be taken out of here.</p>`}
+    ${toKind === "satellite" ? underwatchFields(S.move, "move") : ""}
+    </div>
+    <div class="d-flex justify-content-end gap-2 mt-3">
       <button type="button" class="btn btn-sm btn-light" data-action="move-cancel">Cancel</button>
-      <button type="button" class="btn btn-sm btn-primary" data-action="move-confirm">Move</button>
+      <button type="button" class="btn btn-sm btn-primary" data-action="move-confirm" ${ready ? "" : "disabled"}>Move</button>
     </div></div></div>`;
 }
 
-// Takes schemes out of a saved portfolio and closes the gap: Core stays P1, P3 … and Satellite
+
+// Takes schemes out of a saved portfolio and closes the gap: Satisfactory stays P1, P3 … and Underwatch
 // P2, P4 … without holes. A portfolio left with no schemes is deleted.
 function dropSchemes(kind, portfolio, isDropped) {
   const rest = ordered(portfolio.amcs.filter((s) => !isDropped(s)));
@@ -861,7 +985,7 @@ function removeDialog() {
     return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
       <h6 class="mb-2 text-danger"><i class="fas fa-exclamation-triangle me-1"></i>This scheme can't be removed</h6>${head}
       <p class="small text-muted mb-3">It is the switch target for <strong>${esc(scheme.amcName)}</strong>. Choose another switch target for this AMC first,
-        then remove the scheme. If it is the AMC's only scheme in Core and Satellite, remove the AMC from Residual Portfolios → Edit instead.</p>
+        then remove the scheme. If it is the AMC's only scheme in Satisfactory and Underwatch, remove the AMC from Residual AMCs → Edit instead.</p>
       <div class="d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-sm btn-light" data-action="rm-cancel">Close</button>
         <a href="#${SWITCH_PATH}" class="btn btn-sm btn-primary">Go to Switch Target</a></div></div></div>`;
@@ -869,7 +993,7 @@ function removeDialog() {
   return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
     <h6 class="mb-2">Remove this scheme from ${SHORT_NAME[S.kind]} · ${esc(categoryLabelOf(p.classCode))}?</h6>${head}
     <p class="small text-muted mb-3">${scheme.priority ? `It holds P${scheme.priority}; the schemes below it move up one place.` : "It has no priority, so other priorities stay the same."}
-      ${p.amcs.length === 1 ? " It is the last scheme here, so this portfolio will be deleted." : ""}</p>
+      ${p.amcs.length === 1 ? " It is the last scheme here, so the whole entry will be deleted." : ""}</p>
     <div class="d-flex justify-content-end gap-2">
       <button type="button" class="btn btn-sm btn-light" data-action="rm-cancel">Cancel</button>
       <button type="button" class="btn btn-sm btn-danger" data-action="rm-confirm">Remove</button></div></div></div>`;
@@ -884,9 +1008,8 @@ function removeScheme() {
 }
 
 function moveScheme() {
-  const { from, toKind, target, plans, moved } = movePlan();
-  if (!target) STORE[toKind].unshift({ _id: nextId(), category: from.category, classCode: from.classCode, amcs: ordered(moved) });
-  else target.amcs = ordered([...target.amcs, ...moved]);
+  const { from, toKind, plans, moving } = movePlan();
+  if (moving.length) addToCategory(toKind, from.category, from.classCode, movedPlans(moving, S.move, toKind));
 
   const movedCodes = plans.map((s) => s.schemeCode);
   dropSchemes(S.kind, from, (s) => movedCodes.includes(s.schemeCode));
@@ -897,23 +1020,30 @@ function moveScheme() {
 
 function renderList() {
   const k = KINDS[S.kind];
-  const name = k.title.toLowerCase();
-  const rows = STORE[S.kind];
+  const all = STORE[S.kind];
+  // The search filters the added categories by name, before paging.
+  const query = S.search.trim().toLowerCase();
+  const rows = all.filter((p) => categoryLabelOf(p.classCode).toLowerCase().includes(query));
   const total = rows.length;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
   const pageRows = rows.slice((S.pageNo - 1) * PAGE_LIMIT, S.pageNo * PAGE_LIMIT);
   const newLabel = S.updated ? "Updated" : "New";
 
-  let html = pageHeader("fa-list-ul", `Saved ${k.title}s`,
-    `<a href="#${k.path}" class="btn btn-primary cp-fetch-btn text-white"><i class="fas fa-plus me-2"></i>New ${name}</a>`);
+  let html = pageHeader(k.icon, k.title,
+    `<a href="#${k.path}" class="btn btn-primary cp-fetch-btn text-white"><i class="fas fa-plus me-2"></i>Add category</a>`);
 
-  html += `<div class="d-flex justify-content-end mb-3">
-    <span class="text-muted small">${total} ${total === 1 ? "portfolio" : "portfolios"}</span></div>`;
+  html += `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="input-group cp-search">
+      <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
+      <input id="list-search" type="search" class="form-control" placeholder="Search category" value="${esc(S.search)}" data-action="list-search" />
+    </div>
+    <span class="text-muted small">${query ? `${total} of ${all.length}` : total} ${all.length === 1 ? "category" : "categories"}</span></div>`;
 
-  if (!total) {
-    html += card(`<div class="cp-empty"><p class="mb-3">No ${name}s yet.</p><a href="#${k.path}" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i>Create the first one</a></div>`);
+  if (!all.length) {
+    html += card(`<div class="cp-empty"><p class="mb-3">No categories added yet.</p><a href="#${k.path}" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i>Add the first one</a></div>`);
     return html;
   }
+  if (!total) return html + card(`<div class="cp-empty">No added category matches “${esc(S.search)}”.</div>`);
 
   html += `<div class="cp-list">${pageRows.map((p) => {
     const isNew = Boolean(S.newId) && p._id === S.newId;
@@ -923,7 +1053,7 @@ function renderList() {
   const from = (S.pageNo - 1) * PAGE_LIMIT + 1;
   const to = Math.min(S.pageNo * PAGE_LIMIT, total);
   html += `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
-    <span class="text-muted small">Showing ${from}–${to} of ${total} portfolios</span>
+    <span class="text-muted small">Showing ${from}–${to} of ${total} ${total === 1 ? "category" : "categories"}</span>
     <ul class="pagination pagination-sm mb-0">
       <li class="page-item ${S.pageNo <= 1 ? "disabled" : ""}"><button type="button" class="page-link" data-action="page" data-value="-1">Previous</button></li>
       <li class="page-item active"><span class="page-link">${S.pageNo} / ${totalPages}</span></li>
@@ -932,37 +1062,30 @@ function renderList() {
   return html;
 }
 
-// AMCs in any saved Core or Satellite portfolio.
+// AMCs in any saved Satisfactory or Underwatch.
 const usedAmcCodes = () => new Set([...STORE.core, ...STORE.satellite].flatMap((p) => p.amcs.map((s) => s.amcCode)));
 
 /* =====================================================================
-   Residual Portfolios: AMCs not in Core or Satellite
+   Residual AMCs: AMCs not in Satisfactory or Underwatch
    ===================================================================== */
 const residualAmcs = () => {
   const used = usedAmcCodes();
   return AMCS.filter((a) => !used.has(a.amc_code));
 };
 
-// Priorities a new scheme can take in a category's Core or Satellite portfolio: any current one, or the next new one.
-function slotsFor(kind, classCode) {
-  const target = STORE[kind].find((p) => Number(p.classCode) === Number(classCode));
-  const ranked = target ? target.amcs.filter((s) => s.priority).length : 0;
-  return KINDS[kind].slots(ranked + 1);
-}
-
 function renderResidualList() {
   const amcs = residualAmcs();
   const inUse = AMCS.length - amcs.length;
-  let html = pageHeader("fa-puzzle-piece", "Residual Portfolios", `<div class="d-flex align-items-center gap-2">
-    <span class="cp-tag">${inUse} of ${AMCS.length} AMCs in Core and Satellite</span>
+  let html = pageHeader("fa-puzzle-piece", "Residual AMCs", `<div class="d-flex align-items-center gap-2">
+    <span class="cp-tag">${inUse} of ${AMCS.length} AMCs in Satisfactory and Underwatch</span>
     <button type="button" class="btn btn-sm btn-outline-primary" data-action="amc-edit-open"><i class="fas fa-pen me-1"></i>Edit</button></div>`);
   html += `<div class="alert alert-info small d-flex gap-2 mb-3"><i class="fas fa-info-circle mt-1"></i>
     <span>Schemes under these AMCs will automatically be suggested for redemption. You can move them to
-    <strong>Under-watch (Satellite)</strong>, which is recommended, or to <strong>Satisfactory (Core)</strong>.</span></div>
+    <strong>Underwatch</strong>, which is recommended, or to <strong>Satisfactory</strong>.</span></div>
   <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-    <span class="text-muted small">AMCs not used in any Core or Satellite portfolio.</span>
+    <span class="text-muted small">AMCs not used in any Satisfactory or Underwatch.</span>
     <span class="text-muted small text-nowrap">${amcs.length} ${amcs.length === 1 ? "AMC" : "AMCs"}</span></div>`;
-  if (!amcs.length) return html + card(`<div class="cp-empty">Every AMC is in a Core or Satellite portfolio.</div>`);
+  if (!amcs.length) return html + card(`<div class="cp-empty">Every AMC is in a Satisfactory or Underwatch.</div>`);
   return html + `<div class="cp-list">${amcs.map((a) => `<article class="cp-row"><div class="cp-row-head">
       ${logo(a.amc_code, a.amc_name, false)}
       <span class="cp-portfolio-title flex-grow-1 text-truncate">${esc(a.amc_name)}</span>
@@ -970,7 +1093,7 @@ function renderResidualList() {
     </div></article>`).join("")}</div>`;
 }
 
-// AMCs with schemes in Core or Satellite, and how many portfolios of each they are in.
+// AMCs with schemes in Satisfactory or Underwatch, and how many portfolios of each they are in.
 function inUseAmcs() {
   const count = (kind, code) => STORE[kind].filter((p) => p.amcs.some((s) => s.amcCode === code)).length;
   return AMCS.filter((a) => usedAmcCodes().has(a.amc_code)).map((a) => ({ ...a, core: count("core", a.amc_code), satellite: count("satellite", a.amc_code) }));
@@ -979,10 +1102,10 @@ function inUseAmcs() {
 function amcEditDialog() {
   const amcs = inUseAmcs();
   const confirm = S.amcEdit.confirm && AMCS.find((a) => a.amc_code === S.amcEdit.confirm);
-  const where = (a) => [a.core && `${a.core} Core`, a.satellite && `${a.satellite} Satellite`].filter(Boolean).join(" · ");
+  const where = (a) => [a.core && `${a.core} Satisfactory`, a.satellite && `${a.satellite} Underwatch`].filter(Boolean).join(" · ");
   let html = `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
     <div class="d-flex align-items-center justify-content-between mb-3">
-      <h6 class="mb-0">AMCs in Core and Satellite · ${amcs.length}</h6>
+      <h6 class="mb-0">AMCs in Satisfactory and Underwatch · ${amcs.length}</h6>
       <button type="button" class="btn-close" aria-label="Close" data-action="amc-edit-close"></button></div>
     <div class="cp-amc-tiles">${amcs.map((a) => `<div class="cp-amc-tile">
       ${logo(a.amc_code, a.amc_name, false)}
@@ -992,7 +1115,7 @@ function amcEditDialog() {
   if (confirm) {
     html += `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
       <h6 class="d-flex align-items-center gap-2 mb-2">${logo(confirm.amc_code, confirm.amc_name)}Remove ${esc(confirm.amc_name)}?</h6>
-      <p class="small text-muted mb-3">All its schemes will be removed from Core and Satellite categories, and all schemes of this AMC will be recommended for redemption.</p>
+      <p class="small text-muted mb-3">All its schemes will be removed from Satisfactory and Underwatch categories, and all schemes of this AMC will be recommended for redemption.</p>
       <div class="d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-sm btn-light" data-action="amc-remove-cancel">Cancel</button>
         <button type="button" class="btn btn-sm btn-danger" data-action="amc-remove-confirm">Remove</button>
@@ -1005,70 +1128,53 @@ function removeAmc() {
   const code = S.amcEdit.confirm;
   ["core", "satellite"].forEach((kind) => [...STORE[kind]].forEach((p) => dropSchemes(kind, p, (s) => s.amcCode === code)));
   S.amcEdit.confirm = null;
-  toast(`${AMCS.find((a) => a.amc_code === code).amc_name} removed from Core and Satellite`);
+  toast(`${AMCS.find((a) => a.amc_code === code).amc_name} removed from Satisfactory and Underwatch`);
 }
 
 function residualMoveDialog() {
   const m = S.resMove;
   const amc = AMCS.find((a) => a.amc_code === m.amcCode);
   const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
-  const schemes = category ? schemesOf(amc, category) : [];
-  const chosen = schemes.find((s) => String(s.schemecode) === m.schemeCode);
+  const plans = residualPlans(m);
   const field = (label, action, value, placeholder, options) => `<div class="mb-2">
     <label class="cp-field-label">${label}</label>
     <select class="form-select form-select-sm" data-action="${action}"><option value="">${placeholder}</option>
       ${options.map(([v, text]) => `<option value="${v}" ${String(v) === value ? "selected" : ""}>${esc(text)}</option>`).join("")}</select></div>`;
-  const ready = Boolean(chosen);
-  return `<div class="cp-modal"><div class="cp-modal-box" role="dialog" aria-modal="true">
+  const ready = plans.length > 0 && moveReady(m, m.to);
+  return `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
     <h6 class="d-flex align-items-center gap-2 mb-3">${logo(amc.amc_code, amc.amc_name)}Move ${esc(amc.amc_name)}</h6>
+    <div class="cp-modal-scroll">
     <div class="mb-2"><label class="cp-field-label">Move to</label>
-      <div class="d-flex gap-3">${[["satellite", "Satellite (recommended)"], ["core", "Core"]].map(([v, text]) => `
+      <div class="d-flex gap-3">${[["satellite", "Underwatch (recommended)"], ["core", "Satisfactory"]].map(([v, text]) => `
         <label class="form-check mb-0"><input type="radio" name="res-to" class="form-check-input" value="${v}" data-action="res-to" ${m.to === v ? "checked" : ""} />
           <span class="form-check-label small">${text}</span></label>`).join("")}</div></div>
     ${field("Asset type", "res-asset", m.assetType, "Select asset type", ASSET_TYPES.map((t) => [t, t]))}
     ${m.assetType ? field("Category", "res-category", m.classCode, "Select category", CATEGORIES[m.assetType].map((c) => [c.classcode, categoryLabel(c)])) : ""}
-    ${category && !schemes.length ? `<p class="small text-muted mb-2">This AMC has no scheme in this category.</p>` : ""}
-    ${schemes.length ? `<div class="mb-2"><label class="cp-field-label">Scheme · all plans and options</label>
-      <p class="text-muted cp-xs mb-2">Choose the plan that takes priority P${nextPriority(m.to, category.classcode)}. The fund's other plans move with it, without a priority.</p>
-      ${schemes.map((s) => {
-        const on = s === chosen;
-        const along = chosen && !on && fundName(s.s_name) === fundName(chosen.s_name);
-        return `<label class="cp-amc mb-2 ${on ? "selected" : ""}">
-          <input type="radio" name="res-scheme" class="form-check-input m-0" value="${s.schemecode}" data-action="res-scheme" ${on ? "checked" : ""} />
-          <span class="cp-min-w-0 flex-grow-1"><span class="cp-scheme-name d-block small">${esc(s.s_name)}</span><span class="text-muted cp-xs">Code ${s.schemecode}</span></span>
-          ${on ? `<span class="cp-tag">P${nextPriority(m.to, category.classcode)}</span>` : along ? `<span class="text-muted cp-xs text-nowrap">Moves, no priority</span>` : ""}</label>`;
-      }).join("")}</div>` : ""}
-    ${schemes.length && m.to === "satellite" ? `${field("Reason", "res-reason", m.reason, "Choose a reason", SATELLITE_REASONS.map((r) => [r, r]))}
-      <div class="mb-2"><label class="cp-field-label">Existing SIPs</label>
-        <select class="form-select form-select-sm ${m.sips === "Pause" ? "text-danger fw-semibold" : ""}" data-action="res-sips">
-          ${["Continue", "Pause"].map((o) => `<option ${m.sips === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>` : ""}
-    ${schemes.length ? `<p class="small text-muted mb-0">P${nextPriority(m.to, category.classcode)} is the next priority after the category's last one.</p>` : ""}
+    ${category && !plans.length ? `<p class="small text-muted mb-2">This AMC has no scheme in this category.</p>` : ""}
+    ${plans.length ? `<div class="mb-2"><label class="cp-field-label">Plans that move · ${plans.length}</label>
+      <ol class="cp-rank">${plans.map((s) => `<li class="cp-rank-item small"><span class="cp-scheme-name flex-grow-1">${esc(s.schemeName)}</span><span class="text-muted cp-xs">Code ${s.schemeCode}</span></li>`).join("")}</ol></div>
+      ${priorityPicker(m, "resMove", m.to, category.classcode, plans, amc.amc_code)}
+      ${m.to === "satellite" ? underwatchFields(m, "resMove") : ""}` : ""}
+    </div>
     <div class="d-flex justify-content-end gap-2 mt-3">
       <button type="button" class="btn btn-sm btn-light" data-action="res-cancel">Cancel</button>
       <button type="button" class="btn btn-sm btn-primary" data-action="res-confirm" ${ready ? "" : "disabled"}>Move</button>
     </div></div></div>`;
 }
 
-// The next free priority of a category: after its last one (Core P1, P3 … / Satellite P2, P4 …).
-const nextPriority = (kind, classCode) => slotsFor(kind, classCode).at(-1);
+// Every plan of the AMC's fund in the chosen category; they all move together.
+function residualPlans(m) {
+  const amc = AMCS.find((a) => a.amc_code === m.amcCode);
+  const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
+  if (!category) return [];
+  return schemesOf(amc, category).map((s) => ({ amcCode: amc.amc_code, amcName: amc.amc_name, schemeName: s.s_name, schemeCode: s.schemecode }));
+}
 
-// The chosen plan takes the category's next priority; the fund's other plans come along without one,
-// as in Core ↔ Satellite moves. Satellite keeps the reason and Existing SIPs chosen in the dialog.
 function moveResidual() {
   const m = S.resMove;
   const amc = AMCS.find((a) => a.amc_code === m.amcCode);
   const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
-  const schemes = schemesOf(amc, category);
-  const priority = nextPriority(m.to, category.classcode);
-  const chosen = schemes.find((s) => String(s.schemecode) === m.schemeCode);
-  const added = schemes.filter((s) => fundName(s.s_name) === fundName(chosen.s_name)).map((s) => ({
-    amcCode: amc.amc_code, amcName: amc.amc_name, schemeName: s.s_name, schemeCode: s.schemecode,
-    priority: s === chosen ? priority : null,
-    ...(m.to === "satellite" && { reason: m.reason || null, existingSips: m.sips }),
-  }));
-  const target = STORE[m.to].find((p) => Number(p.classCode) === category.classcode);
-  if (!target) STORE[m.to].unshift({ _id: nextId(), category: category.category, classCode: category.classcode, amcs: ordered(added) });
-  else target.amcs = ordered([...target.amcs, ...added]);
+  addToCategory(m.to, category.category, category.classcode, movedPlans(residualPlans(m), m, m.to));
   S.resMove = null;
   toast(`Moved ${amc.amc_name} to ${SHORT_NAME[m.to]} · ${categoryLabel(category)}`);
 }
@@ -1078,30 +1184,30 @@ function moveResidual() {
    ===================================================================== */
 const SWITCH_PATH = "/research/switch-target";
 
-// Every scheme of an AMC in Core and Satellite, with where it sits. Core first, in saved order.
+// An AMC's prioritised schemes in Satisfactory and Underwatch, with where they sit. Only schemes with a
+// priority can be a switch target. Sorted by category (Satisfactory first), then by priority.
 const amcSchemes = (code) => ["core", "satellite"].flatMap((kind) => STORE[kind].flatMap((p) =>
-  p.amcs.filter((s) => s.amcCode === code).map((s) => ({ ...s, kind, categoryLabel: categoryLabelOf(p.classCode) }))));
+  p.amcs.filter((s) => s.amcCode === code && s.priority).map((s) => ({ ...s, kind, classCode: p.classCode, categoryLabel: categoryLabelOf(p.classCode) }))))
+  .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "core" ? -1 : 1) || a.categoryLabel.localeCompare(b.categoryLabel) || a.priority - b.priority);
 
-// The saved target, or the AMC's first scheme by default (also if the saved one has left Core and Satellite).
+// The saved target, or the AMC's first prioritised scheme by default (also if the saved one has lost its priority or left).
 const switchTarget = (code) => {
   const schemes = amcSchemes(code);
   return schemes.find((s) => s.schemeCode === STORE.switchTargets[code]) || schemes[0];
 };
 
-const schemeWhere = (s) => `${SHORT_NAME[s.kind]} · ${s.categoryLabel}${s.priority ? ` · P${s.priority}` : ""}`;
-
 function renderSwitchTarget() {
-  const amcs = AMCS.filter((a) => usedAmcCodes().has(a.amc_code));
-  let html = pageHeader("fa-random", "Switch Target", `<span class="cp-tag">${amcs.length} AMCs in Core and Satellite</span>`);
-  html += `<p class="text-muted small mb-3">Click an AMC to see its schemes and choose the fund that switch recommendations point to.</p>`;
-  if (!amcs.length) return html + card(`<div class="cp-empty">No AMC is in a Core or Satellite portfolio yet.</div>`);
+  const amcs = AMCS.filter((a) => amcSchemes(a.amc_code).length);
+  let html = pageHeader("fa-random", "Switch Target", `<span class="cp-tag">${amcs.length} AMCs with prioritised schemes</span>`);
+  html += `<p class="text-muted small mb-3">Click an AMC to see its prioritised schemes, then click a scheme to make it the fund that switch recommendations point to.</p>`;
+  if (!amcs.length) return html + card(`<div class="cp-empty">No AMC has a prioritised scheme in Satisfactory or Underwatch yet.</div>`);
   return html + `<div class="cp-list">${amcs.map((a) => {
     const count = amcSchemes(a.amc_code).length;
     return `<article class="cp-row ${S.open === a.amc_code ? "open" : ""}"><button type="button" class="cp-row-head" data-action="switch-open" data-code="${a.amc_code}">
       ${logo(a.amc_code, a.amc_name, false)}
       <span class="cp-min-w-0 flex-grow-1"><span class="cp-portfolio-title d-block text-truncate">${esc(a.amc_name)}</span>
         <span class="d-block text-muted small text-truncate">Target: ${esc(switchTarget(a.amc_code).schemeName)}</span></span>
-      <span class="cp-chip text-nowrap d-none d-md-inline">${count} ${count === 1 ? "scheme" : "schemes"}</span>
+      <span class="cp-chip text-nowrap d-none d-md-inline">${count} prioritised ${count === 1 ? "scheme" : "schemes"}</span>
       <i class="fas fa-chevron-right cp-row-chevron"></i></button></article>`;
   }).join("")}</div>`;
 }
@@ -1111,43 +1217,43 @@ function switchPane() {
   const schemes = amcSchemes(amc.amc_code);
   const target = switchTarget(amc.amc_code);
   const picked = S.confirm && schemes.find((s) => s.schemeCode === S.confirm);
+  // Grouped by section and category, each sorted by priority.
+  const groups = [...new Set(schemes.map((s) => `${s.kind}|${s.classCode}`))].map((key) => schemes.filter((s) => `${s.kind}|${s.classCode}` === key));
   let html = `<div class="cp-pane-backdrop" data-action="switch-close"></div>
   <aside class="cp-pane" role="dialog" aria-modal="true">
     <div class="cp-pane-head">${logo(amc.amc_code, amc.amc_name, false)}
       <h6 class="mb-0 flex-grow-1">${esc(amc.amc_name)}</h6>
       <button type="button" class="btn-close" aria-label="Close" data-action="switch-close"></button></div>
     <div class="cp-pane-body">
-      <label class="cp-field-label" for="switch-target">Switch target</label>
-      <select id="switch-target" class="form-select mb-4" data-action="switch-set">
-        ${schemes.filter((s, i) => schemes.findIndex((o) => o.schemeCode === s.schemeCode) === i).map((s) => `<option value="${s.schemeCode}" ${s.schemeCode === target.schemeCode ? "selected" : ""}>${esc(s.schemeName)} (${schemeWhere(s)})</option>`).join("")}
-      </select>
-      <div class="cp-subhead">Schemes in Core and Satellite · ${schemes.length}</div>
-      <ol class="cp-rank">${schemes.map((s) => `<li class="cp-rank-item ${s.schemeCode === target.schemeCode ? "target" : ""}">
-        <span class="cp-rank-num">${s.priority ? `P${s.priority}` : "–"}</span>
-        <span class="cp-min-w-0 flex-grow-1"><span class="cp-scheme-name d-block">${esc(s.schemeName)}</span>
-          <span class="text-muted cp-xs">${SHORT_NAME[s.kind]} · ${esc(s.categoryLabel)}</span></span>
-        ${s.schemeCode === target.schemeCode ? `<span class="cp-tag">Target</span>` : ""}</li>`).join("")}</ol>
+      <p class="text-muted small">Only schemes with a priority are listed. Click one to make it the switch target.</p>
+      ${groups.map((g) => `<div class="cp-subhead mt-3">${SHORT_NAME[g[0].kind]} · ${esc(g[0].categoryLabel)}</div>
+        <div class="cp-rank">${g.map((s) => {
+          const isTarget = s.schemeCode === target.schemeCode;
+          const inner = `<span class="cp-rank-num">P${s.priority}</span>
+            <span class="cp-min-w-0 flex-grow-1"><span class="cp-scheme-name d-block">${esc(s.schemeName)}</span><span class="text-muted cp-xs">Code ${s.schemeCode}</span></span>`;
+          return isTarget ? `<div class="cp-rank-item target">${inner}<span class="cp-tag">Target</span></div>`
+            : `<button type="button" class="cp-rank-item" data-action="switch-pick" data-code="${s.schemeCode}" title="Make this the switch target">${inner}</button>`;
+        }).join("")}</div>`).join("")}
     </div></aside>`;
   if (picked) {
     html += `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
-      <h6 class="mb-2">Change switch target?</h6>
-      <p class="small text-muted mb-3">Switch recommendations for all other schemes under <strong>${esc(amc.amc_name)}</strong> will show
-        <strong>${esc(picked.schemeName)}</strong> as the target fund.</p>
+      <h6 class="mb-2">Select this as the target fund?</h6>
+      <div class="d-flex align-items-center gap-2 mb-2 small">${logo(picked.amcCode, picked.amcName)}<span class="cp-scheme-name">${esc(picked.schemeName)}</span></div>
+      <p class="small text-muted mb-3">Switch recommendations for all other schemes under <strong>${esc(amc.amc_name)}</strong> will show this fund
+        as the target, instead of ${esc(target.schemeName)}.</p>
       <div class="d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-sm btn-light" data-action="switch-cancel">Cancel</button>
-        <button type="button" class="btn btn-sm btn-primary" data-action="switch-confirm">Confirm</button>
+        <button type="button" class="btn btn-sm btn-primary" data-action="switch-confirm">Select as target</button>
       </div></div></div>`;
   }
   return html;
 }
 
 /* =====================================================================
-   Tax Rules: capital gains tax rules, and the rule each category follows.
+   Tax Settings: capital gains tax rules. Categories are given a rule on Category Settings.
    Every category must have a rule; the page warns until all do.
    ===================================================================== */
 const TAX_PATH = "/research/tax-rules";
-const TAX_ASSIGN_PATH = "/research/category-tax-rules";
-const TAX_NAV = [[TAX_PATH, "fa-percent", "Tax Rules"], [TAX_ASSIGN_PATH, "fa-tags", "Category Tax Rules"]];
 
 // alwaysShort: no long-term benefit. stType "rate" uses stRate %; "slab" is the client's income tax slab rate.
 // ltExemption: gains tax-free each year before ltRate applies (0 for none).
@@ -1181,16 +1287,16 @@ function taxCoverageAlert(link) {
     ? `<div class="alert alert-warning small d-flex gap-2 mb-3"><i class="fas fa-exclamation-triangle mt-1"></i>
         <span><strong>${missing.length} ${missing.length === 1 ? "category has" : "categories have"} no tax rule.</strong> Every category must have one.
         Assign a rule to: ${missing.map((c) => esc(categoryLabel(c))).join(", ")}.
-        ${link ? `<a href="#${TAX_ASSIGN_PATH}" class="fw-semibold ms-1">Assign tax rules</a>` : ""}</span></div>`
+        ${link ? `<a href="#${CATEGORY_SETTINGS_PATH}" class="fw-semibold ms-1">Assign tax rules</a>` : ""}</span></div>`
     : `<div class="alert alert-success small d-flex gap-2 mb-3"><i class="fas fa-check-circle mt-1"></i><span>All ${ALL_CATEGORIES.length} categories have a tax rule.</span></div>`;
 }
 
 function renderTaxRules() {
   const usedBy = (r) => ALL_CATEGORIES.filter((c) => STORE.taxAssign[c.classcode] === r._id).length;
-  let html = pageHeader("fa-percent", "Tax Rules",
+  let html = pageHeader("fa-percent", "Tax Settings",
     `<button type="button" class="btn btn-primary cp-fetch-btn" data-action="tx-add"><i class="fas fa-plus me-2"></i>Add tax rule</button>`);
   html += taxCoverageAlert(true);
-  html += `<p class="text-muted small mb-3">Capital gains tax rules. Assign them to categories on the <a href="#${TAX_ASSIGN_PATH}">Category Tax Rules</a> page.</p>`;
+  html += `<p class="text-muted small mb-3">Capital gains tax rules. Assign them to categories on the <a href="#${CATEGORY_SETTINGS_PATH}">Category Settings</a> page.</p>`;
 
   html += (STORE.taxRules.length
     ? `<div class="cp-list"><div class="table-responsive"><table class="table cp-table align-middle mb-0">
@@ -1208,25 +1314,6 @@ function renderTaxRules() {
   return html;
 }
 
-function renderTaxAssign() {
-  let html = pageHeader("fa-tags", "Category Tax Rules", `<a href="#${TAX_PATH}" class="btn btn-outline-primary"><i class="fas fa-percent me-2"></i>Manage tax rules</a>`);
-  html += taxCoverageAlert(false);
-  html += `<p class="text-muted small mb-3">Choose the tax rule each category follows. Changes save straight away.</p>`;
-  if (!STORE.taxRules.length) return html + card(`<div class="cp-empty"><p class="mb-3">No tax rules yet.</p>
-    <a href="#${TAX_PATH}" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i>Add a tax rule first</a></div>`);
-  html += `<div class="cp-list"><div class="table-responsive"><table class="table cp-table align-middle mb-0">
-      <thead><tr><th>Category</th><th style="width:320px">Tax rule</th><th>Short-term · Long-term</th></tr></thead>
-      <tbody>${ASSET_TYPES.map((asset) => `<tr class="cp-group-row"><td colspan="3"><span class="fw-semibold">${asset}</span></td></tr>
-        ${CATEGORIES[asset].map((c) => {
-          const rule = taxRuleOf(c.classcode);
-          return `<tr><td>${esc(categoryLabel(c))}</td>
-            <td><select class="form-select form-select-sm ${rule ? "" : "border-warning"}" data-action="tx-assign" data-code="${c.classcode}">
-              <option value="">Not set</option>
-              ${STORE.taxRules.map((r) => `<option value="${r._id}" ${rule === r ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></td>
-            <td class="small">${rule ? `${stcgText(rule)}<span class="d-block text-muted">${ltcgText(rule)}</span>` : `<span class="cp-needed">Tax rule needed</span>`}</td></tr>`;
-        }).join("")}`).join("")}</tbody></table></div></div>`;
-  return html;
-}
 
 function taxError(f) {
   const name = f.name.trim();
@@ -1311,6 +1398,150 @@ function setSwitchTarget() {
   const amc = AMCS.find((a) => a.amc_code === S.open);
   toast(`Switch target for ${amc.amc_name} updated`);
   S.confirm = null;
+}
+
+/* =====================================================================
+   Category Settings: per category, its tax rule, ideal investment horizon and average category returns.
+   Each can be set for a whole asset type, or for every sub-category of a category, at once.
+   ===================================================================== */
+const CATEGORY_SETTINGS_PATH = "/research/category-settings";
+// classCode → { horizon: years, returns: % a year }. Seeded for most categories; the rest start empty.
+STORE.categorySettings = Object.fromEntries([
+  [1, 5, 12.4], [2, 7, 15.8], [3, 8, 17.2], [4, 5, 13.6], [5, 5, 13.9], [6, 5, 14.1], [7, 6, 14.5], [8, 6, 14.9], [9, 5, 13.2],
+  [32, 7, 13.0], [33, 7, 12.1], [34, 7, 16.3], [10, 1, 6.9], [11, 3, 7.4], [12, 2, 7.1], [13, 3, 7.6],
+  [20, 4, 11.8], [21, 3, 10.2], [22, 4, 11.1], [23, 1, 6.8], [40, 5, 9.8],
+].map(([c, horizon, returns]) => [c, { horizon, returns }]));
+const catSetting = (classCode) => STORE.categorySettings[classCode] || {};
+
+// Categories a bulk control covers: "asset:Equity" or "cat:Sector Funds".
+const scopeCategories = (scope) => {
+  const [type, name] = scope.split(/:(.*)/);
+  return type === "asset" ? CATEGORIES[name] : ALL_CATEGORIES.filter((c) => c.category === name);
+};
+
+// The tax rule, horizon and returns controls. With `scope` they set every category in it at once.
+function categorySettingCells(classCode, scope = "") {
+  const bulk = Boolean(scope);
+  const rule = bulk ? null : taxRuleOf(classCode);
+  const set = catSetting(classCode);
+  const attrs = bulk ? `data-scope="${esc(scope)}"` : `data-code="${classCode}"`;
+  const action = bulk ? "cs-bulk" : "cs-set";
+  return `
+    <td><select class="form-select form-select-sm ${!bulk && !rule ? "border-warning" : ""}" data-action="${action}" data-field="tax" ${attrs}>
+      <option value="">${bulk ? "Set for all…" : "Not set"}</option>
+      ${STORE.taxRules.map((r) => `<option value="${r._id}" ${rule === r ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
+      ${!bulk && !rule ? `<span class="cp-needed mt-1">Tax rule needed</span>` : ""}</td>
+    <td><select class="form-select form-select-sm" data-action="${action}" data-field="horizon" ${attrs}>
+      <option value="">${bulk ? "Set for all…" : "Not set"}</option>
+      ${HORIZONS.map((y) => `<option value="${y}" ${set.horizon === y ? "selected" : ""}>${yearsLabel(y)}</option>`).join("")}</select></td>
+    <td><div class="input-group input-group-sm">
+      <input type="number" step="0.1" class="form-control" placeholder="${bulk ? "Set for all…" : "Not set"}" value="${bulk ? "" : set.returns ?? ""}" data-action="${action}" data-field="returns" ${attrs} />
+      <span class="input-group-text">% p.a.</span></div></td>`;
+}
+
+function renderCategorySettings() {
+  let html = pageHeader("fa-sliders-h", "Category Settings", `<a href="#${TAX_PATH}" class="btn btn-outline-primary"><i class="fas fa-percent me-2"></i>Tax Settings</a>`);
+  html += taxCoverageAlert(false);
+  html += `<p class="text-muted small mb-3">Set each category's tax rule, ideal investment horizon and average category returns. Changes save straight away.
+    Use the row of an asset type, or of a category with sub-categories, to set all of them at once.</p>`;
+  const head = `<thead><tr><th>Category</th><th style="width:260px">Tax rule</th><th style="width:170px">Ideal investment horizon</th><th style="width:180px">Avg. category returns</th></tr></thead>`;
+  const rows = ASSET_TYPES.map((asset) => {
+    const names = [...new Set(CATEGORIES[asset].map((c) => c.category))];
+    return `<tr class="cp-group-row"><td><span class="fw-semibold">${asset}</span><span class="d-block text-muted cp-xs">All ${CATEGORIES[asset].length} categories</span></td>
+      ${categorySettingCells(null, `asset:${asset}`)}</tr>
+      ${names.map((name) => {
+        const subs = CATEGORIES[asset].filter((c) => c.category === name);
+        const row = (c, indent) => `<tr><td class="${indent ? "ps-4" : ""}">${esc(indent ? c.sub_category : categoryLabel(c))}</td>${categorySettingCells(c.classcode)}</tr>`;
+        return subs.length === 1 ? row(subs[0], false)
+          : `<tr><td><span class="fw-semibold">${esc(name)}</span><span class="d-block text-muted cp-xs">All ${subs.length} sub-categories</span></td>${categorySettingCells(null, `cat:${name}`)}</tr>
+            ${subs.map((c) => row(c, true)).join("")}`;
+      }).join("")}`;
+  }).join("");
+  return html + `<div class="cp-list"><div class="table-responsive"><table class="table cp-table align-middle mb-0">${head}<tbody>${rows}</tbody></table></div></div>`;
+}
+
+// Saves one setting for the given categories. Returns an error message, or "" when saved.
+function saveCategorySetting(categories, field, value) {
+  if (field === "returns" && value !== "" && (num(value) === null || num(value) < -100 || num(value) > 100)) return "Avg. category returns must be a number from -100 to 100.";
+  categories.forEach(({ classcode }) => {
+    if (field === "tax") {
+      if (value) STORE.taxAssign[classcode] = value;
+      else delete STORE.taxAssign[classcode];
+    } else {
+      STORE.categorySettings[classcode] = { ...catSetting(classcode), [field]: value === "" ? undefined : Number(value) };
+    }
+  });
+  return "";
+}
+
+
+/* =====================================================================
+   Settings → Underwatch Reasons: the reasons offered when a scheme is added or moved to Underwatch.
+   The title and description are shown in the app. "Other" is always offered too and can't be edited here.
+   ===================================================================== */
+const REASONS_PATH = "/settings/underwatch-reasons";
+const SETTINGS_NAV = [
+  [TAX_PATH, "fa-percent", "Tax Settings"],
+  [CATEGORY_SETTINGS_PATH, "fa-sliders-h", "Category Settings"],
+  [REASONS_PATH, "fa-comment-dots", "Underwatch Reasons"],
+];
+const REASON_LIMITS = { title: 60, description: 200 };
+
+// Underwatch schemes that use a reason, so the page can show where it is in use.
+const reasonUses = (title) => STORE.satellite.reduce((n, p) => n + p.amcs.filter((s) => s.reason === title).length, 0);
+
+function renderReasons() {
+  let html = pageHeader("fa-comment-dots", "Underwatch Reasons",
+    `<button type="button" class="btn btn-primary cp-fetch-btn" data-action="rs-add"><i class="fas fa-plus me-2"></i>Add reason</button>`);
+  html += `<p class="text-muted small mb-3">Reasons the team can pick when adding or moving a scheme to Underwatch. The title and description are shown in the app.
+    <strong>Other</strong> is always offered as well, with a reason typed in (up to ${OTHER_REASON_LIMIT} characters).</p>`;
+  if (!STORE.reasons.length) return html + card(`<div class="cp-empty">No reasons yet. Only Other will be offered.</div>`);
+  return html + `<div class="cp-list"><div class="table-responsive"><table class="table cp-table align-middle mb-0">
+    <thead><tr><th style="width:260px">Title</th><th>Description in app</th><th style="width:120px">In use</th><th style="width:90px"></th></tr></thead>
+    <tbody>${STORE.reasons.map((r) => `<tr>
+      <td class="cp-scheme-name">${esc(r.title)}</td>
+      <td class="small">${esc(r.description)}</td>
+      <td>${reasonUses(r.title) ? `<span class="cp-tag">${reasonUses(r.title)} schemes</span>` : `<span class="text-muted small">None</span>`}</td>
+      <td class="text-end text-nowrap">
+        <button type="button" class="cp-icon-btn" title="Edit" data-action="rs-edit" data-id="${r._id}"><i class="fas fa-pen"></i></button>
+        <button type="button" class="cp-icon-btn danger ms-1" title="Delete" data-action="del-open" data-kind="reasons" data-id="${r._id}"><i class="fas fa-trash-alt"></i></button></td></tr>`).join("")}
+    </tbody></table></div></div>`;
+}
+
+function reasonError(f) {
+  const title = f.title.trim();
+  if (!title) return "Enter the title.";
+  if (title.toLowerCase() === OTHER.toLowerCase()) return "“Other” is always offered; choose another title.";
+  if (STORE.reasons.some((r) => r._id !== f._id && r.title.toLowerCase() === title.toLowerCase())) return "This title is already used.";
+  if (!f.description.trim()) return "Enter the description shown in the app.";
+  return "";
+}
+
+function reasonDialog() {
+  const f = S.reasonForm;
+  const error = reasonError(f);
+  const counter = (field) => `<span class="d-block text-end text-muted cp-xs">${f[field].length} / ${REASON_LIMITS[field]}</span>`;
+  return `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
+    <h6 class="mb-3">${f._id ? "Edit reason" : "Add reason"}</h6>
+    <div class="mb-2"><label class="cp-field-label" for="rs-title">Title</label>
+      <input id="rs-title" type="text" class="form-control form-control-sm" maxlength="${REASON_LIMITS.title}" placeholder="e.g. Manager change" value="${esc(f.title)}" data-action="rs-field" data-field="title" />${counter("title")}</div>
+    <div class="mb-2"><label class="cp-field-label" for="rs-desc">Description in app</label>
+      <textarea id="rs-desc" rows="3" class="form-control form-control-sm" maxlength="${REASON_LIMITS.description}" placeholder="What this reason means for the client" data-action="rs-field" data-field="description">${esc(f.description)}</textarea>${counter("description")}</div>
+    ${f._id && reasonUses(f.oldTitle) ? `<p class="small text-muted mb-0">${reasonUses(f.oldTitle)} Underwatch schemes use this reason; a new title shows on them too.</p>` : ""}
+    ${f.dirty && error ? `<p class="small text-danger mb-0 mt-1">${esc(error)}</p>` : ""}
+    ${modalButtons("rs-cancel", "rs-save", Boolean(error))}</div></div>`;
+}
+
+function saveReason() {
+  const f = S.reasonForm;
+  const body = { title: f.title.trim(), description: f.description.trim() };
+  if (f._id) {
+    Object.assign(STORE.reasons.find((r) => r._id === f._id), body);
+    // Schemes keep pointing at the reason by its title, so a renamed reason is renamed on them as well.
+    STORE.satellite.forEach((p) => p.amcs.forEach((s) => { if (s.reason === f.oldTitle) s.reason = body.title; }));
+  } else STORE.reasons.push({ _id: nextId(), ...body });
+  S.reasonForm = null;
+  toast(f._id ? "Reason updated" : "Reason added");
 }
 
 /* =====================================================================
@@ -1694,7 +1925,7 @@ const CATEGORY_PROFILE = {
 const riskRank = (level) => PRODUCT_RISKS.findIndex(([l]) => l === level);
 
 // Where a slot's funds come from: the top-priority schemes of its category.
-const SOURCES = [["both", "Core + Satellite"], ["core", "Core only"], ["satellite", "Satellite only"]];
+const SOURCES = [["both", "Satisfactory + Underwatch"], ["core", "Satisfactory only"], ["satellite", "Underwatch only"]];
 const rankedSchemes = (classCode, source) => ["core", "satellite"].filter((k) => source === "both" || source === k)
   .flatMap((kind) => STORE[kind].filter((p) => Number(p.classCode) === Number(classCode))
     .flatMap((p) => p.amcs.filter((s) => s.priority).map((s) => ({ ...s, kind }))))
@@ -1755,7 +1986,7 @@ function renderRiskHorizon() {
   const columns = riskColumns();
   const flagged = HORIZONS.reduce((n, y) => n + columns.filter((t) => STORE.matrix[y]?.[t.code] && aboveLimit(STORE.matrix[y][t.code], t)).length, 0);
   let html = pageHeader("fa-th", "Risk/Horizon", flagged ? `<span class="cp-needed"><i class="fas fa-exclamation-triangle me-1"></i>${flagged} cells hold categories above the profile's limit</span>` : "");
-  html += `<p class="text-muted small mb-3">Set the strategy for each investment horizon and risk profile. Its funds are the top-priority schemes of each category in Core and Satellite. Click a cell to change it.</p>`;
+  html += `<p class="text-muted small mb-3">Set the strategy for each investment horizon and risk profile. Its funds are the top-priority schemes of each category in Satisfactory and Underwatch. Click a cell to change it.</p>`;
   const head = columns.map((t) => `<th>${esc(t.code)}<small>${esc(t.name)}</small></th>`).join("");
   const rows = HORIZONS.map((y) => `<tr><td class="text-nowrap">${yearsLabel(y)}</td>${columns.map((t) => {
     const cell = STORE.matrix[y]?.[t.code];
@@ -1816,7 +2047,7 @@ function riskHorizonDialog() {
       ? schemes.map((x) => `<div class="d-flex align-items-center gap-2 mb-2">${logo(x.amcCode, x.amcName)}
           <span class="cp-min-w-0"><span class="cp-scheme-name d-block small">${esc(fundName(x.schemeName))}</span>
           <span class="text-muted cp-xs">${SHORT_NAME[x.kind]} P${x.priority}</span></span></div>`).join("")
-      : `<span class="cp-needed">No prioritised scheme in ${s.source === "both" ? "Core or Satellite" : SHORT_NAME[s.source]}</span>`);
+      : `<span class="cp-needed">No prioritised scheme in ${s.source === "both" ? "Satisfactory or Underwatch" : SHORT_NAME[s.source]}</span>`);
   }).join("");
 
   return `<div class="cp-modal"><div class="cp-modal-box cp-modal-xl" role="dialog" aria-modal="true">
@@ -1858,19 +2089,19 @@ function saveCell() {
 }
 
 /* ---------- Delete (risk profile or question) ---------- */
-const DELETE_WHAT = { riskTypes: "risk profile", questions: "question", fixedBaskets: "fixed basket", taxRules: "tax rule" };
+const DELETE_WHAT = { riskTypes: "risk profile", questions: "question", fixedBaskets: "fixed basket", taxRules: "tax rule", reasons: "Underwatch reason" };
 function deleteDialog() {
   const item = STORE[S.del.kind].find((x) => x._id === S.del.id);
   const what = DELETE_WHAT[S.del.kind];
   return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
     <h6 class="mb-2">Delete this ${what}?</h6>
-    <p class="small text-muted mb-3">${esc(item.name || item.appName || item.text)}${item.clients ? `. ${item.clients.toLocaleString("en-IN")} clients have this risk profile today.` : ""}${taxUseNote(S.del)}</p>
+    <p class="small text-muted mb-3">${esc(item.name || item.appName || item.text || item.title)}${S.del.kind === "reasons" && reasonUses(item.title) ? `. ${reasonUses(item.title)} Underwatch schemes keep it as their reason.` : ""}${item.clients ? `. ${item.clients.toLocaleString("en-IN")} clients have this risk profile today.` : ""}${taxUseNote(S.del)}</p>
     <div class="d-flex justify-content-end gap-2">
       <button type="button" class="btn btn-sm btn-light" data-action="del-cancel">Cancel</button>
       <button type="button" class="btn btn-sm btn-danger" data-action="del-confirm">Delete</button></div></div></div>`;
 }
 
-// Deleting a tax rule leaves its categories without one, which the Tax Rules page then flags.
+// Deleting a tax rule leaves its categories without one, which Tax Settings and Category Settings then flag.
 function taxUseNote({ kind, id }) {
   const n = kind === "taxRules" ? Object.values(STORE.taxAssign).filter((r) => r === id).length : 0;
   return n ? `. <span class="text-danger">${n} ${n === 1 ? "category uses" : "categories use"} this rule and will be left without a tax rule.</span>` : "";
@@ -1886,7 +2117,7 @@ function deleteItem() {
 }
 
 /* =====================================================================
-   Fixed Product Basket: a ready-made bundle of Core + Satellite funds,
+   Fixed Product Basket: a ready-made bundle of Satisfactory + Underwatch funds,
    named for clients and shown in the app and on the web.
    ===================================================================== */
 const REBALANCE_OPTIONS = ["Monthly", "Quarterly", "Half-yearly", "Yearly", "On drift (as needed)", "No rebalance"];
@@ -1895,7 +2126,7 @@ const BASKET_LIMITS = { appName: 40, nudge: 60, shortDescription: 160, why: 500,
 const BASKET_LABELS = { appName: "Basket name", nudge: "Nudge", shortDescription: "Short description", why: "Philosophy", who: "Who it's for" };
 STORE.fixedBaskets = [];
 
-// Every scheme saved in a Core or Satellite portfolio: the pool a basket draws from.
+// Every scheme saved in a Satisfactory or Underwatch: the pool a basket draws from.
 function basketFundPool() {
   return ["core", "satellite"].flatMap((kind) =>
     STORE[kind].flatMap((p) => p.amcs.map((s) => ({
@@ -1940,7 +2171,7 @@ function fbError(f) {
   if (!f.shortDescription.trim()) return "Enter the short description.";
   const tooLong = Object.keys(BASKET_LIMITS).find((k) => f[k].trim().length > BASKET_LIMITS[k]);
   if (tooLong) return `${BASKET_LABELS[tooLong]} can be ${BASKET_LIMITS[tooLong]} characters at most.`;
-  if (!f.funds.length) return "Pick at least one fund from Core or Satellite.";
+  if (!f.funds.length) return "Pick at least one fund from Satisfactory or Underwatch.";
   if (f.funds.some((x) => num(x.weight) === null || num(x.weight) < 0 || num(x.weight) > 100)) return "Every fund's weight must be a number from 0 to 100.";
   const total = f.funds.reduce((sum, x) => sum + num(x.weight), 0);
   if (total !== 100) return `Fund weights add up to ${total}%. They must add up to 100%.`;
@@ -1968,7 +2199,7 @@ function renderFixedList() {
   const baskets = STORE.fixedBaskets;
   let html = pageHeader("fa-box-open", "Fixed Product Baskets",
     `<button type="button" class="btn btn-primary cp-fetch-btn text-white" data-action="fb-new"><i class="fas fa-plus me-2"></i>New basket</button>`);
-  html += `<p class="text-muted small mb-3">Ready-made bundles of Core and Satellite funds, shown to clients in the app and on the web.</p>`;
+  html += `<p class="text-muted small mb-3">Ready-made bundles of Satisfactory and Underwatch, shown to clients in the app and on the web.</p>`;
   if (!baskets.length) return html + card(`<div class="cp-empty"><p class="mb-3">No fixed baskets yet.</p>
     <button type="button" class="btn btn-sm btn-outline-primary" data-action="fb-new"><i class="fas fa-plus me-1"></i>Create the first one</button></div>`);
 
@@ -2037,7 +2268,7 @@ function renderFixedForm() {
       </div>
     </div>`);
 
-  html += card(stepHead(2, "Funds from Core and Satellite", "Pick the funds this basket holds. They come from your saved Core and Satellite portfolios.") +
+  html += card(stepHead(2, "Funds from Satisfactory and Underwatch", "Pick the funds this basket holds. They come from your saved Satisfactory and Underwatch.") +
     (f.funds.length
       ? `<div class="d-flex flex-wrap gap-2 mb-3">${f.funds.map((x) => `<span class="cp-chip d-inline-flex align-items-center gap-2">${logo(x.amcCode, x.amcName)}${esc(fundName(x.schemeName))}
         <button type="button" class="btn-close" style="font-size:9px;" aria-label="Remove" data-action="fb-fund-toggle" data-code="${x.schemeCode}"></button></span>`).join("")}</div>`
@@ -2046,7 +2277,7 @@ function renderFixedForm() {
       <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
       <input id="fb-fund-search" type="search" class="form-control" placeholder="Search fund, AMC or category" value="${esc(f.fundSearch)}" data-action="fb-fund-search" /></div>
     ${!pool.length
-      ? `<div class="cp-empty">No saved Core or Satellite funds yet. Create those portfolios first.</div>`
+      ? `<div class="cp-empty">No saved Satisfactory or Underwatch yet. Create those first.</div>`
       : !visible.length
         ? `<div class="cp-empty">No fund matches “${esc(f.fundSearch)}”.</div>`
         : `<div class="cp-table-wrap" style="max-height:340px;"><div class="row g-2 p-2">${visible.map((s) => {
@@ -2098,16 +2329,31 @@ function render() {
   const pages = {
     list: renderList, "residual-list": renderResidualList, builder: renderBuilder, switch: renderSwitchTarget,
     "risk-types": renderRiskTypes, questionnaire: renderQuestionnaire, "risk-horizon": renderRiskHorizon,
-    fixed: renderFixed, tax: renderTaxRules, "tax-assign": renderTaxAssign,
+    fixed: renderFixed, tax: renderTaxRules, "category-settings": renderCategorySettings, reasons: renderReasons,
   };
   document.getElementById("content").innerHTML = pages[S.page]() + (S.move ? moveDialog() : "") + (S.resMove ? residualMoveDialog() : "") + (S.remove ? removeDialog() : "") + (S.amcEdit ? amcEditDialog() : "") + (S.open && S.page === "switch" ? switchPane() : "")
-    + (S.typeForm ? riskTypeDialog() : "") + (S.qForm ? questionDialog() : "") + (S.cell ? riskHorizonDialog() : "") + (S.taxForm ? taxRuleDialog() : "") + (S.del ? deleteDialog() : "");
+    + (S.typeForm ? riskTypeDialog() : "") + (S.qForm ? questionDialog() : "") + (S.cell ? riskHorizonDialog() : "") + (S.taxForm ? taxRuleDialog() : "") + (S.reasonForm ? reasonDialog() : "") + (S.del ? deleteDialog() : "");
+  searchableSelects();
 
-  if (focusId && focused.matches('input[type="search"], input[type="text"], textarea')) {
+  // A searchable dropdown's own box is left alone, so it doesn't reopen after a choice.
+  if (focusId && !focusId.endsWith("-ts-control") && focused.matches('input[type="search"], input[type="text"], textarea')) {
     const el = document.getElementById(focusId);
     if (el) { el.focus(); el.setSelectionRange(caret, caret); }
   }
   markStuckHeader();
+}
+
+// Every dropdown supports typing to search (Tom Select). The page re-renders after each change, so the previous
+// dropdowns are removed once the current event is done, and new ones are made for the fresh selects.
+let searchBoxes = [];
+function searchableSelects() {
+  if (!window.TomSelect) return;
+  const old = searchBoxes;
+  queueMicrotask(() => old.forEach((t) => { try { t.destroy(); } catch (e) { /* already gone with the page */ } }));
+  searchBoxes = [...document.querySelectorAll("#content select.form-select")].map((sel) => new TomSelect(sel, {
+    allowEmptyOption: true, dropdownParent: "body", maxOptions: null,
+    render: { no_results: () => '<div class="no-results small text-muted px-2 py-1">No match</div>' },
+  }));
 }
 
 // Shadow under the sticky page header once content scrolls beneath it.
@@ -2118,6 +2364,15 @@ function setSelectedAmcs(codes) {
   S.selectedAmcCodes = codes;
   S.amcGroups = [];
   S.emptyAmcNames = [];
+}
+
+// A move starts without a priority; the team sets one by hand or skips it.
+const NO_PRIORITY = { prio: "skip", prioPlan: "", prioSlot: "" };
+const SETTING_NAMES = { tax: "tax rule", horizon: "ideal investment horizon", returns: "avg. category returns" };
+function applyCategorySetting(categories, el, label) {
+  const { field } = el.dataset;
+  const value = el.value;
+  api(() => { const error = saveCategorySetting(categories, field, value); toast(error || `${label}: ${SETTING_NAMES[field]} saved`); });
 }
 
 const ACTIONS = {
@@ -2170,15 +2425,19 @@ const ACTIONS = {
   },
   reset: () => { S.priorities = {}; },
   "set-reason": (el) => { S.prefs = { ...S.prefs, [el.dataset.code]: { ...S.prefs[el.dataset.code], reason: el.value } }; },
+  "set-reason-text": (el) => { S.prefs = { ...S.prefs, [el.dataset.code]: { ...S.prefs[el.dataset.code], reasonText: el.value } }; },
   "set-sips": (el) => { S.prefs = { ...S.prefs, [el.dataset.code]: { ...S.prefs[el.dataset.code], sips: el.value } }; },
   save: saveBuilder,
   page: (el) => { S.pageNo += Number(el.dataset.value); window.scrollTo(0, 0); },
-  "move-open": (el) => { S.move = { id: el.dataset.id, code: Number(el.dataset.code), reason: "", sips: "Continue" }; },
-  "move-reason": (el) => { S.move = { ...S.move, reason: el.value }; },
-  "move-sips": (el) => { S.move = { ...S.move, sips: el.value }; },
+  "list-search": (el) => { S.search = el.value; S.pageNo = 1; },
+  "move-open": (el) => { S.move = { id: el.dataset.id, code: Number(el.dataset.code), ...NO_PRIORITY, reason: "", reasonText: "", sips: "Pause" }; },
+  // Fields of the move dialogs; data-dialog names the state: "move" or "resMove".
+  "dlg-prio": (el) => { S[el.dataset.dialog] = { ...S[el.dataset.dialog], ...NO_PRIORITY, prio: el.value }; },
+  "dlg-field": (el) => { S[el.dataset.dialog] = { ...S[el.dataset.dialog], [el.dataset.field]: el.value }; },
+  "dlg-reason-text": (el) => { S[el.dataset.dialog] = { ...S[el.dataset.dialog], reasonText: el.value }; },
   "move-cancel": () => { S.move = null; },
   "move-confirm": () => api(moveScheme),
-  "res-open": (el) => { S.resMove = { to: "satellite", amcCode: Number(el.dataset.code), assetType: "", classCode: "", schemeCode: "", reason: "", sips: "Continue" }; },
+  "res-open": (el) => { S.resMove = { to: "satellite", amcCode: Number(el.dataset.code), assetType: "", classCode: "", ...NO_PRIORITY, reason: "", reasonText: "", sips: "Pause" }; },
   "res-cancel": () => { S.resMove = null; },
   "rt-add": () => { S.typeForm = { code: "", name: "", appName: "", appDescription: "", from: "", to: "", maxRisk: "" }; },
   "rt-sort": (el) => { S.sort = { key: el.dataset.key, dir: S.sort.key === el.dataset.key ? -S.sort.dir : 1 }; },
@@ -2265,7 +2524,7 @@ const ACTIONS = {
   "del-confirm": () => api(deleteItem),
   "switch-open": (el) => { S.open = Number(el.dataset.code); },
   "switch-close": () => { S.open = null; S.confirm = null; },
-  "switch-set": (el) => { S.confirm = Number(el.value); },
+  "switch-pick": (el) => { S.confirm = Number(el.dataset.code); },
   "switch-cancel": () => { S.confirm = null; },
   "switch-confirm": () => api(setSwitchTarget),
   "tx-add": () => { S.taxForm = { name: "", composition: "", alwaysShort: false, stMonths: "12", stType: "rate", stRate: "", ltRate: "", ltExemption: "", note: "" }; },
@@ -2276,29 +2535,28 @@ const ACTIONS = {
   "tx-field": (el) => { S.taxForm = { ...S.taxForm, [el.dataset.field]: el.type === "checkbox" ? el.checked : el.value, dirty: true }; },
   "tx-cancel": () => { S.taxForm = null; },
   "tx-save": () => api(saveTaxRule),
-  "tx-assign": (el) => {
-    const code = el.dataset.code;
-    const label = categoryLabelOf(code);
-    api(() => {
-      if (el.value) STORE.taxAssign[code] = el.value;
-      else delete STORE.taxAssign[code];
-      toast(el.value ? `${label}: tax rule saved` : `${label}: tax rule removed`);
-    });
+  "cs-set": (el) => applyCategorySetting([ALL_CATEGORIES.find((c) => String(c.classcode) === el.dataset.code)], el, categoryLabelOf(el.dataset.code)),
+  "cs-bulk": (el) => {
+    if (el.value === "") return;
+    const cats = scopeCategories(el.dataset.scope);
+    applyCategorySetting(cats, el, `All ${cats.length} ${el.dataset.scope.split(":")[1]} categories`);
   },
+  "rs-add": () => { S.reasonForm = { title: "", description: "" }; },
+  "rs-edit": (el) => { const r = STORE.reasons.find((x) => x._id === el.dataset.id); S.reasonForm = { ...r, oldTitle: r.title }; },
+  "rs-field": (el) => { S.reasonForm = { ...S.reasonForm, [el.dataset.field]: el.value, dirty: true }; },
+  "rs-cancel": () => { S.reasonForm = null; },
+  "rs-save": () => api(saveReason),
   "amc-edit-open": () => { S.amcEdit = { confirm: null }; },
   "amc-edit-close": () => { S.amcEdit = null; },
   "amc-remove": (el) => { S.amcEdit.confirm = Number(el.dataset.code); },
   "amc-remove-cancel": () => { S.amcEdit.confirm = null; },
   "amc-remove-confirm": () => api(removeAmc),
-  "res-to": (el) => { S.resMove = { ...S.resMove, to: el.value }; },
-  "res-asset": (el) => { S.resMove = { ...S.resMove, assetType: el.value, classCode: "", schemeCode: "" }; },
-  "res-category": (el) => { S.resMove = { ...S.resMove, classCode: el.value, schemeCode: "" }; },
-  "res-scheme": (el) => { S.resMove = { ...S.resMove, schemeCode: el.value }; },
+  "res-to": (el) => { S.resMove = { ...S.resMove, ...NO_PRIORITY, to: el.value }; },
+  "res-asset": (el) => { S.resMove = { ...S.resMove, ...NO_PRIORITY, assetType: el.value, classCode: "" }; },
+  "res-category": (el) => { S.resMove = { ...S.resMove, ...NO_PRIORITY, classCode: el.value }; },
   "rm-open": (el) => { S.remove = { id: el.dataset.id, code: Number(el.dataset.code) }; },
   "rm-cancel": () => { S.remove = null; },
   "rm-confirm": () => api(removeScheme),
-  "res-reason": (el) => { S.resMove = { ...S.resMove, reason: el.value }; },
-  "res-sips": (el) => { S.resMove = { ...S.resMove, sips: el.value }; },
   "res-confirm": () => api(moveResidual),
   "toggle-row": (el) => { S.open = { ...S.open, [el.dataset.id]: !S.open[el.dataset.id] }; },
   edit: (el) => {
