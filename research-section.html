@@ -141,6 +141,9 @@ button.cp-row-head:hover { background: #f6f8ff; }
 .cp-modal { position: fixed; inset: 0; z-index: 1900; display: grid; place-items: center; padding: 16px; background: rgba(1, 41, 112, 0.35); }
 .cp-modal-box { width: 100%; max-width: 400px; padding: 1rem; border-radius: 10px; background: #fff; box-shadow: 0 10px 40px rgba(1, 41, 112, 0.2); }
 .cp-modal-wide { max-width: 640px; }
+.cp-tax-form { overflow-x: hidden; padding-right: 4px; }
+.cp-tax-section { margin-top: 16px; padding: 12px 14px 14px; border: 1px solid var(--cp-border); border-radius: 8px; background: #fbfcff; }
+.cp-tax-section-title { margin-bottom: 10px; color: var(--cp-navy); font-size: 14px; font-weight: 600; }
 .cp-modal-box .cp-modal-scroll { max-height: 70vh; overflow: auto; }
 .cp-dot { display: inline-block; flex-shrink: 0; width: 9px; height: 9px; border-radius: 50%; }
 .cp-needed { display: inline-block; padding: 2px 10px; border-radius: 20px; background: #fff3cd; color: #946200; font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -218,6 +221,12 @@ button.cp-row-head:hover { background: #f6f8ff; }
             <span class="menu-icon"><i class="fas fa-shopping-basket"></i></span><span class="main-sidenav">Product Basket</span><i class="fas fa-chevron-up"></i>
           </button>
           <ul class="nav-content" id="product-nav"></ul>
+        </li>
+        <li>
+          <button type="button" class="navc sub" onclick="this.parentElement.classList.toggle('collapsed')">
+            <span class="menu-icon"><i class="fas fa-file-invoice-dollar"></i></span><span class="main-sidenav">Taxation</span><i class="fas fa-chevron-up"></i>
+          </button>
+          <ul class="nav-content" id="tax-nav"></ul>
         </li>
       </ul>
     </li>
@@ -430,9 +439,13 @@ function onRoute() {
   document.body.classList.remove("toggle-sidebar");
 
   const kind = Object.keys(KINDS).find((k) => [KINDS[k].path, KINDS[k].editPath, KINDS[k].listPath].includes(path));
-  if (!kind && ![SWITCH_PATH, RISK_TYPES_PATH, QUESTIONNAIRE_PATH, RISK_HORIZON_PATH, FIXED_BASKET_PATH].includes(path)) return navigate(KINDS.core.listPath);
+  if (!kind && ![SWITCH_PATH, RISK_TYPES_PATH, QUESTIONNAIRE_PATH, RISK_HORIZON_PATH, FIXED_BASKET_PATH, TAX_PATH, TAX_ASSIGN_PATH].includes(path)) return navigate(KINDS.core.listPath);
 
-  if (path === RISK_HORIZON_PATH) {
+  if (path === TAX_PATH) {
+    S = { page: "tax", taxForm: null, del: null };
+  } else if (path === TAX_ASSIGN_PATH) {
+    S = { page: "tax-assign" };
+  } else if (path === RISK_HORIZON_PATH) {
     S = { page: "risk-horizon", cell: null };
   } else if (path === FIXED_BASKET_PATH) {
     S = { page: "fixed", form: null, del: null };
@@ -457,6 +470,7 @@ function onRoute() {
   document.getElementById("research-nav").innerHTML = navHtml(NAV);
   document.getElementById("risk-nav").innerHTML = navHtml(RISK_NAV);
   document.getElementById("product-nav").innerHTML = navHtml(PRODUCT_NAV);
+  document.getElementById("tax-nav").innerHTML = navHtml(TAX_NAV);
   render();
 }
 
@@ -1125,6 +1139,171 @@ function switchPane() {
   return html;
 }
 
+/* =====================================================================
+   Tax Rules: capital gains tax rules, and the rule each category follows.
+   Every category must have a rule; the page warns until all do.
+   ===================================================================== */
+const TAX_PATH = "/research/tax-rules";
+const TAX_ASSIGN_PATH = "/research/category-tax-rules";
+const TAX_NAV = [[TAX_PATH, "fa-percent", "Tax Rules"], [TAX_ASSIGN_PATH, "fa-tags", "Category Tax Rules"]];
+
+// alwaysShort: no long-term benefit. stType "rate" uses stRate %; "slab" is the client's income tax slab rate.
+// ltExemption: gains tax-free each year before ltRate applies (0 for none).
+const taxRule = (name, composition, stMonths, stType, stRate, ltRate, ltExemption, note = "") => ({
+  _id: nextId(), name, composition, alwaysShort: stMonths === null, stMonths, stType, stRate, ltRate, ltExemption, note,
+});
+STORE.taxRules = [
+  taxRule("Equity-Oriented Funds", "65% or more in domestic equities", 12, "rate", 20, 12.5, 125000),
+  taxRule("Debt-Oriented Funds", "More than 65% in debt & money market instruments", null, "slab", null, null, 0, "For units bought on or after 1 Apr 2023"),
+  taxRule("Balanced / Multi-Asset Hybrid", "35% to 65% in domestic equities", 24, "slab", null, 12.5, 0),
+  taxRule("Gold, Silver & International Funds (MF / FoF)", "Overseas stocks or physical gold/silver", 24, "slab", null, 12.5, 0),
+  taxRule("Gold, Silver & International ETFs", "Exchange-traded units listed on stock exchanges", 12, "slab", null, 12.5, 0),
+];
+// classCode → tax rule id. Balanced Advantage (21) and Equity Savings (24) start unassigned.
+STORE.taxAssign = Object.fromEntries([
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 33, 34, 20, 23].map((c) => [c, 0]),
+  ...[10, 11, 12, 13].map((c) => [c, 1]), [22, 2], [40, 3], [41, 3],
+].map(([c, i]) => [c, STORE.taxRules[i]._id]));
+
+const rupeeAmount = (x) => `₹${Number(x).toLocaleString("en-IN")}`;
+const stcgText = (r) => `${r.alwaysShort ? "Always short-term" : `${r.stMonths} months or less`} · ${r.stType === "slab" ? "income tax slab rate" : `${r.stRate}%`}`;
+const ltcgText = (r) => (r.alwaysShort ? "No LTCG benefit"
+  : `More than ${r.stMonths} months · ${r.ltRate}%${r.ltExemption ? ` after the first ${rupeeAmount(r.ltExemption)} a year tax-free` : " flat, no exemption"}`);
+const taxRuleOf = (classCode) => STORE.taxRules.find((r) => r._id === STORE.taxAssign[classCode]);
+const unassignedCategories = () => ALL_CATEGORIES.filter((c) => !taxRuleOf(c.classcode));
+
+// Warning shown on both tax pages until every category has a rule. `link` adds a way to the assignment page.
+function taxCoverageAlert(link) {
+  const missing = unassignedCategories();
+  return missing.length
+    ? `<div class="alert alert-warning small d-flex gap-2 mb-3"><i class="fas fa-exclamation-triangle mt-1"></i>
+        <span><strong>${missing.length} ${missing.length === 1 ? "category has" : "categories have"} no tax rule.</strong> Every category must have one.
+        Assign a rule to: ${missing.map((c) => esc(categoryLabel(c))).join(", ")}.
+        ${link ? `<a href="#${TAX_ASSIGN_PATH}" class="fw-semibold ms-1">Assign tax rules</a>` : ""}</span></div>`
+    : `<div class="alert alert-success small d-flex gap-2 mb-3"><i class="fas fa-check-circle mt-1"></i><span>All ${ALL_CATEGORIES.length} categories have a tax rule.</span></div>`;
+}
+
+function renderTaxRules() {
+  const usedBy = (r) => ALL_CATEGORIES.filter((c) => STORE.taxAssign[c.classcode] === r._id).length;
+  let html = pageHeader("fa-percent", "Tax Rules",
+    `<button type="button" class="btn btn-primary cp-fetch-btn" data-action="tx-add"><i class="fas fa-plus me-2"></i>Add tax rule</button>`);
+  html += taxCoverageAlert(true);
+  html += `<p class="text-muted small mb-3">Capital gains tax rules. Assign them to categories on the <a href="#${TAX_ASSIGN_PATH}">Category Tax Rules</a> page.</p>`;
+
+  html += (STORE.taxRules.length
+    ? `<div class="cp-list"><div class="table-responsive"><table class="table cp-table align-middle mb-0">
+      <thead><tr><th>Rule</th><th>Short-term (STCG)</th><th>Long-term (LTCG)</th><th style="width:110px">Categories</th><th style="width:90px"></th></tr></thead>
+      <tbody>${STORE.taxRules.map((r) => `<tr>
+        <td><span class="cp-scheme-name d-block">${esc(r.name)}</span>
+          <span class="text-muted cp-xs">${esc(r.composition)}${r.note ? ` · ${esc(r.note)}` : ""}</span></td>
+        <td class="small">${stcgText(r)}</td>
+        <td class="small">${ltcgText(r)}</td>
+        <td>${usedBy(r) ? `<span class="cp-tag">${usedBy(r)}</span>` : `<span class="text-muted small">None</span>`}</td>
+        <td class="text-end text-nowrap">
+          <button type="button" class="cp-icon-btn" title="Edit" data-action="tx-edit" data-id="${r._id}"><i class="fas fa-pen"></i></button>
+          <button type="button" class="cp-icon-btn danger ms-1" title="Delete" data-action="del-open" data-kind="taxRules" data-id="${r._id}"><i class="fas fa-trash-alt"></i></button></td></tr>`).join("")}</tbody></table></div></div>`
+    : card(`<div class="cp-empty">No tax rules yet. Add one, then assign it to categories.</div>`));
+  return html;
+}
+
+function renderTaxAssign() {
+  let html = pageHeader("fa-tags", "Category Tax Rules", `<a href="#${TAX_PATH}" class="btn btn-outline-primary"><i class="fas fa-percent me-2"></i>Manage tax rules</a>`);
+  html += taxCoverageAlert(false);
+  html += `<p class="text-muted small mb-3">Choose the tax rule each category follows. Changes save straight away.</p>`;
+  if (!STORE.taxRules.length) return html + card(`<div class="cp-empty"><p class="mb-3">No tax rules yet.</p>
+    <a href="#${TAX_PATH}" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i>Add a tax rule first</a></div>`);
+  html += `<div class="cp-list"><div class="table-responsive"><table class="table cp-table align-middle mb-0">
+      <thead><tr><th>Category</th><th style="width:320px">Tax rule</th><th>Short-term · Long-term</th></tr></thead>
+      <tbody>${ASSET_TYPES.map((asset) => `<tr class="cp-group-row"><td colspan="3"><span class="fw-semibold">${asset}</span></td></tr>
+        ${CATEGORIES[asset].map((c) => {
+          const rule = taxRuleOf(c.classcode);
+          return `<tr><td>${esc(categoryLabel(c))}</td>
+            <td><select class="form-select form-select-sm ${rule ? "" : "border-warning"}" data-action="tx-assign" data-code="${c.classcode}">
+              <option value="">Not set</option>
+              ${STORE.taxRules.map((r) => `<option value="${r._id}" ${rule === r ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></td>
+            <td class="small">${rule ? `${stcgText(rule)}<span class="d-block text-muted">${ltcgText(rule)}</span>` : `<span class="cp-needed">Tax rule needed</span>`}</td></tr>`;
+        }).join("")}`).join("")}</tbody></table></div></div>`;
+  return html;
+}
+
+function taxError(f) {
+  const name = f.name.trim();
+  if (!name) return "Enter the rule name.";
+  if (STORE.taxRules.some((r) => r._id !== f._id && r.name.toLowerCase() === name.toLowerCase())) return "This rule name is already used.";
+  const months = num(f.stMonths);
+  if (!f.alwaysShort && (months === null || months < 1 || months > 120 || !Number.isInteger(months))) return "Short-term holding period must be a whole number of months, 1 to 120.";
+  const pct = (v) => num(v) !== null && num(v) >= 0 && num(v) <= 100;
+  if (f.stType === "rate" && !pct(f.stRate)) return "Short-term tax rate must be a number from 0 to 100.";
+  if (!f.alwaysShort && !pct(f.ltRate)) return "Long-term tax rate must be a number from 0 to 100.";
+  if (!f.alwaysShort && String(f.ltExemption).trim() !== "" && (num(f.ltExemption) === null || num(f.ltExemption) < 0)) return "Yearly exemption must be an amount of 0 or more.";
+  return "";
+}
+
+// One field of the tax rule form, with an optional unit before (₹) or after (months, %) the box.
+const taxInput = (id, field, label, value, { col = "col-sm-4", prefix = "", suffix = "", placeholder = "", numeric = true } = {}) => `<div class="${col}">
+  <label class="cp-field-label" for="${id}">${label}</label>
+  <div class="input-group input-group-sm">${prefix ? `<span class="input-group-text">${prefix}</span>` : ""}
+    <input id="${id}" type="text" ${numeric ? 'inputmode="decimal"' : ""} class="form-control" placeholder="${esc(placeholder)}" data-action="tx-field" data-field="${field}" value="${esc(value)}" />
+    ${suffix ? `<span class="input-group-text">${suffix}</span>` : ""}</div></div>`;
+
+function taxRuleDialog() {
+  const f = S.taxForm;
+  const error = taxError(f);
+  return `<div class="cp-modal"><div class="cp-modal-box cp-modal-wide" role="dialog" aria-modal="true">
+    <h6 class="mb-3">${f._id ? "Edit tax rule" : "Add tax rule"}</h6>
+    <div class="cp-modal-scroll cp-tax-form">
+      <div class="row g-3">
+        ${taxInput("tx-name", "name", "Rule name", f.name, { col: "col-12", placeholder: "e.g. Equity-Oriented Funds", numeric: false })}
+        ${taxInput("tx-comp", "composition", "Portfolio composition (optional)", f.composition, { col: "col-12", placeholder: "e.g. 65% or more in domestic equities", numeric: false })}
+      </div>
+
+      <section class="cp-tax-section">
+        <div class="cp-tax-section-title">Short-term capital gains (STCG)</div>
+        <div class="form-check form-switch mb-3">
+          <input id="tx-always" type="checkbox" class="form-check-input" data-action="tx-field" data-field="alwaysShort" ${f.alwaysShort ? "checked" : ""} />
+          <label class="form-check-label small" for="tx-always">Always short-term (no long-term benefit)</label></div>
+        <div class="row g-3">
+          ${f.alwaysShort ? "" : taxInput("tx-months", "stMonths", "Held up to", f.stMonths, { suffix: "months" })}
+          <div class="col-sm-4"><label class="cp-field-label" for="tx-sttype">Taxed at</label>
+            <select id="tx-sttype" class="form-select form-select-sm" data-action="tx-field" data-field="stType">
+              <option value="rate" ${f.stType === "rate" ? "selected" : ""}>Fixed rate</option>
+              <option value="slab" ${f.stType === "slab" ? "selected" : ""}>Income tax slab rate</option></select></div>
+          ${f.stType === "rate" ? taxInput("tx-strate", "stRate", "Rate", f.stRate, { suffix: "%" }) : ""}
+        </div>
+      </section>
+
+      <section class="cp-tax-section">
+        <div class="cp-tax-section-title">Long-term capital gains (LTCG)</div>
+        ${f.alwaysShort
+          ? `<p class="small text-muted mb-0">No long-term benefit: gains are always taxed as short-term.</p>`
+          : `<p class="text-muted cp-xs mb-2">Applies when held more than ${num(f.stMonths) || "–"} months.</p>
+            <div class="row g-3">
+              ${taxInput("tx-ltrate", "ltRate", "Rate", f.ltRate, { suffix: "%" })}
+              ${taxInput("tx-exempt", "ltExemption", "Tax-free gains per year (optional)", f.ltExemption, { col: "col-sm-8", prefix: "₹", placeholder: "e.g. 125000, blank for none" })}
+            </div>`}
+      </section>
+
+      <div class="row g-3 mt-0">
+        ${taxInput("tx-note", "note", "Note (optional)", f.note, { col: "col-12", placeholder: "e.g. For units bought on or after 1 Apr 2023", numeric: false })}
+      </div>
+    </div>
+    ${f.dirty && error ? `<p class="small text-danger mb-0 mt-2">${esc(error)}</p>` : ""}
+    ${modalButtons("tx-cancel", "tx-save", Boolean(error))}</div></div>`;
+}
+
+function saveTaxRule() {
+  const f = S.taxForm;
+  const body = {
+    name: f.name.trim(), composition: f.composition.trim(), note: f.note.trim(), alwaysShort: f.alwaysShort,
+    stMonths: f.alwaysShort ? null : num(f.stMonths), stType: f.stType, stRate: f.stType === "rate" ? num(f.stRate) : null,
+    ltRate: f.alwaysShort ? null : num(f.ltRate), ltExemption: f.alwaysShort ? 0 : num(f.ltExemption) || 0,
+  };
+  if (f._id) Object.assign(STORE.taxRules.find((r) => r._id === f._id), body);
+  else STORE.taxRules.push({ _id: nextId(), ...body });
+  S.taxForm = null;
+  toast(f._id ? "Tax rule updated" : "Tax rule added");
+}
+
 function setSwitchTarget() {
   STORE.switchTargets[S.open] = S.confirm;
   const amc = AMCS.find((a) => a.amc_code === S.open);
@@ -1572,21 +1751,28 @@ function saveCell() {
 }
 
 /* ---------- Delete (risk profile or question) ---------- */
-const DELETE_WHAT = { riskTypes: "risk profile", questions: "question", fixedBaskets: "fixed basket" };
+const DELETE_WHAT = { riskTypes: "risk profile", questions: "question", fixedBaskets: "fixed basket", taxRules: "tax rule" };
 function deleteDialog() {
   const item = STORE[S.del.kind].find((x) => x._id === S.del.id);
   const what = DELETE_WHAT[S.del.kind];
   return `<div class="cp-modal"><div class="cp-modal-box" role="alertdialog" aria-modal="true">
     <h6 class="mb-2">Delete this ${what}?</h6>
-    <p class="small text-muted mb-3">${esc(item.name || item.appName || item.text)}${item.clients ? `. ${item.clients.toLocaleString("en-IN")} clients have this risk profile today.` : ""}</p>
+    <p class="small text-muted mb-3">${esc(item.name || item.appName || item.text)}${item.clients ? `. ${item.clients.toLocaleString("en-IN")} clients have this risk profile today.` : ""}${taxUseNote(S.del)}</p>
     <div class="d-flex justify-content-end gap-2">
       <button type="button" class="btn btn-sm btn-light" data-action="del-cancel">Cancel</button>
       <button type="button" class="btn btn-sm btn-danger" data-action="del-confirm">Delete</button></div></div></div>`;
 }
 
+// Deleting a tax rule leaves its categories without one, which the Tax Rules page then flags.
+function taxUseNote({ kind, id }) {
+  const n = kind === "taxRules" ? Object.values(STORE.taxAssign).filter((r) => r === id).length : 0;
+  return n ? `. <span class="text-danger">${n} ${n === 1 ? "category uses" : "categories use"} this rule and will be left without a tax rule.</span>` : "";
+}
+
 function deleteItem() {
   const { kind, id } = S.del;
   STORE[kind] = STORE[kind].filter((x) => x._id !== id);
+  if (kind === "taxRules") Object.keys(STORE.taxAssign).forEach((c) => { if (STORE.taxAssign[c] === id) delete STORE.taxAssign[c]; });
   S.del = null;
   const what = DELETE_WHAT[kind];
   toast(`${what[0].toUpperCase()}${what.slice(1)} deleted`);
@@ -1805,10 +1991,10 @@ function render() {
   const pages = {
     list: renderList, "residual-list": renderResidualList, builder: renderBuilder, switch: renderSwitchTarget,
     "risk-types": renderRiskTypes, questionnaire: renderQuestionnaire, "risk-horizon": renderRiskHorizon,
-    fixed: renderFixed,
+    fixed: renderFixed, tax: renderTaxRules, "tax-assign": renderTaxAssign,
   };
   document.getElementById("content").innerHTML = pages[S.page]() + (S.move ? moveDialog() : "") + (S.resMove ? residualMoveDialog() : "") + (S.remove ? removeDialog() : "") + (S.amcEdit ? amcEditDialog() : "") + (S.open && S.page === "switch" ? switchPane() : "")
-    + (S.typeForm ? riskTypeDialog() : "") + (S.qForm ? questionDialog() : "") + (S.cell ? riskHorizonDialog() : "") + (S.del ? deleteDialog() : "");
+    + (S.typeForm ? riskTypeDialog() : "") + (S.qForm ? questionDialog() : "") + (S.cell ? riskHorizonDialog() : "") + (S.taxForm ? taxRuleDialog() : "") + (S.del ? deleteDialog() : "");
 
   if (focusId && focused.matches('input[type="search"], input[type="text"], textarea')) {
     const el = document.getElementById(focusId);
@@ -1969,6 +2155,23 @@ const ACTIONS = {
   "switch-set": (el) => { S.confirm = Number(el.value); },
   "switch-cancel": () => { S.confirm = null; },
   "switch-confirm": () => api(setSwitchTarget),
+  "tx-add": () => { S.taxForm = { name: "", composition: "", alwaysShort: false, stMonths: "12", stType: "rate", stRate: "", ltRate: "", ltExemption: "", note: "" }; },
+  "tx-edit": (el) => {
+    const r = STORE.taxRules.find((x) => x._id === el.dataset.id);
+    S.taxForm = { ...r, stMonths: r.stMonths ?? "12", stRate: r.stRate ?? "", ltRate: r.ltRate ?? "", ltExemption: r.ltExemption || "" };
+  },
+  "tx-field": (el) => { S.taxForm = { ...S.taxForm, [el.dataset.field]: el.type === "checkbox" ? el.checked : el.value, dirty: true }; },
+  "tx-cancel": () => { S.taxForm = null; },
+  "tx-save": () => api(saveTaxRule),
+  "tx-assign": (el) => {
+    const code = el.dataset.code;
+    const label = categoryLabelOf(code);
+    api(() => {
+      if (el.value) STORE.taxAssign[code] = el.value;
+      else delete STORE.taxAssign[code];
+      toast(el.value ? `${label}: tax rule saved` : `${label}: tax rule removed`);
+    });
+  },
   "amc-edit-open": () => { S.amcEdit = { confirm: null }; },
   "amc-edit-close": () => { S.amcEdit = null; },
   "amc-remove": (el) => { S.amcEdit.confirm = Number(el.dataset.code); },
