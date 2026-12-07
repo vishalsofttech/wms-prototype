@@ -936,8 +936,9 @@ function movePlan() {
   return { from, scheme, toKind, plans, moving };
 }
 
-// Priority picker of a move: skip (the default) or set one by hand on a regular plan, in a free priority
-// of the target category. An AMC holds one priority per category, so it can't be set if the AMC already has one.
+// Priority picker of a move: skip (the default) or set one on a regular plan the team picks. The priority
+// itself isn't picked: it's always the last one of the target category, after the highest in use.
+// An AMC holds one priority per category, so it can't be set if the AMC already has one.
 // `dialog` names the state it edits: "move" or "resMove".
 function priorityChoices(toKind, classCode, plans, amcCode) {
   const target = STORE[toKind].find((p) => Number(p.classCode) === Number(classCode));
@@ -945,15 +946,16 @@ function priorityChoices(toKind, classCode, plans, amcCode) {
   const regular = plans.filter((s) => canPrioritise(s.schemeName));
   const blocked = ranked.some((s) => s.amcCode === amcCode) ? "This AMC already has a prioritised scheme in this category."
     : !regular.length ? "Only regular plans can take a priority, and this fund has none here." : "";
-  // Free priorities: any gap below the highest one in use, and the next one after it.
-  const taken = new Set(ranked.map((s) => s.priority));
   const highest = Math.max(0, ...ranked.map((s) => s.priority));
-  const free = KINDS[toKind].slots(highest + 2).filter((p) => !taken.has(p) && p <= highest + 2);
-  return { regular, blocked, free };
+  const last = KINDS[toKind].slots(highest + 2).find((p) => p > highest);
+  return { regular, blocked, last };
 }
 
+// The priority a move gives: the last one of the target category.
+const lastPriority = (toKind, classCode, plans) => priorityChoices(toKind, classCode, plans, plans[0]?.amcCode).last;
+
 function priorityPicker(m, dialog, toKind, classCode, plans, amcCode) {
-  const { regular, blocked, free } = priorityChoices(toKind, classCode, plans, amcCode);
+  const { regular, blocked } = priorityChoices(toKind, classCode, plans, amcCode);
   const set = m.prio === "set" && !blocked;
   const attrs = `data-dialog="${dialog}"`;
   return `<div class="cp-prio-box mb-2">
@@ -964,13 +966,10 @@ function priorityPicker(m, dialog, toKind, classCode, plans, amcCode) {
         <span class="form-check-label small">${text}</span></label>`).join("")}</div>
     ${blocked ? `<p class="text-muted cp-xs mb-0">${blocked}</p>` : ""}
     ${set ? `<div class="row g-2 mt-1">
-      <div class="col-sm-8"><label class="cp-field-label">Plan (regular only)</label>
+      <div class="col-12"><label class="cp-field-label">Plan (regular only)</label>
         <select class="form-select form-select-sm" data-action="dlg-field" data-field="prioPlan" ${attrs}><option value="">Choose a plan</option>
           ${regular.map((s) => `<option value="${s.schemeCode}" ${String(m.prioPlan) === String(s.schemeCode) ? "selected" : ""}>${esc(s.schemeName)}</option>`).join("")}</select></div>
-      <div class="col-sm-4"><label class="cp-field-label">Priority</label>
-        <select class="form-select form-select-sm" data-action="dlg-field" data-field="prioSlot" ${attrs}><option value="">Choose</option>
-          ${free.map((p) => `<option value="${p}" ${String(m.prioSlot) === String(p) ? "selected" : ""}>P${p}</option>`).join("")}</select></div>
-      <p class="text-muted cp-xs mb-0">Only free priorities are listed. The fund's other plans move without a priority.</p></div>` : ""}
+      <p class="text-muted cp-xs mb-0">The plan takes the last priority of this category. The fund's other plans move without a priority.</p></div>` : ""}
   </div>`;
 }
 
@@ -979,14 +978,17 @@ const underwatchFields = (m, dialog) => `
   <div class="mb-2"><label class="cp-field-label">Reason</label>${reasonInput(m, "dlg-field", "dlg-reason-text", `${dialog}-reason-text`, `data-dialog="${dialog}" data-field="reason"`)}</div>
   <div class="mb-2"><label class="cp-field-label">Existing recurring orders (SIP / STP)</label>${ordersSelect(m.sips, "dlg-field", `data-dialog="${dialog}" data-field="sips"`)}</div>`;
 
-// A move can go ahead once a set priority has its plan and slot, and an "Other" reason is typed in.
-const moveReady = (m, toKind) => (m.prio !== "set" || (m.prioPlan && m.prioSlot)) && !(toKind === "satellite" && reasonMissing(m));
+// A move can go ahead once a set priority has its plan, and an "Other" reason is typed in.
+const moveReady = (m, toKind) => (m.prio !== "set" || m.prioPlan) && !(toKind === "satellite" && reasonMissing(m));
 
-// The plans as saved in the target: the chosen plan gets the set priority, if any; Underwatch keeps the reason.
-const movedPlans = (plans, m, toKind) => plans.map((s) => ({
-  ...s, priority: m.prio === "set" && String(s.schemeCode) === String(m.prioPlan) ? Number(m.prioSlot) : null,
-  ...(toKind === "satellite" && reasonFields(m)),
-}));
+// The plans as saved in the target: the chosen plan gets the last priority, if set; Underwatch keeps the reason.
+const movedPlans = (plans, m, toKind, classCode) => {
+  const last = lastPriority(toKind, classCode, plans);
+  return plans.map((s) => ({
+    ...s, priority: m.prio === "set" && String(s.schemeCode) === String(m.prioPlan) ? last : null,
+    ...(toKind === "satellite" && reasonFields(m)),
+  }));
+};
 
 function addToCategory(kind, category, classCode, schemes) {
   const target = STORE[kind].find((p) => Number(p.classCode) === Number(classCode));
@@ -997,7 +999,7 @@ function addToCategory(kind, category, classCode, schemes) {
 const moveDetails = (m, toKind, plans, from) => [
   from,
   `Plans: ${plans.map((s) => s.schemeName).join("; ") || "none (already there)"}`,
-  m.prio === "set" ? `Priority: P${m.prioSlot} on ${plans.find((s) => String(s.schemeCode) === String(m.prioPlan))?.schemeName}` : "Priority: skipped",
+  m.prio === "set" ? `Priority: last of the category, on ${plans.find((s) => String(s.schemeCode) === String(m.prioPlan))?.schemeName}` : "Priority: skipped",
   ...(toKind === "satellite" ? [`Reason: ${m.reason ? (m.reason === OTHER ? `Other – ${m.reasonText.trim()}` : m.reason) : "none"}`, `Existing recurring orders: ${m.sips}`] : []),
 ];
 
@@ -1077,7 +1079,7 @@ function removeScheme() {
 
 function moveScheme() {
   const { from, toKind, plans, moving } = movePlan();
-  if (moving.length) addToCategory(toKind, from.category, from.classCode, movedPlans(moving, S.move, toKind));
+  if (moving.length) addToCategory(toKind, from.category, from.classCode, movedPlans(moving, S.move, toKind, from.classCode));
 
   const movedCodes = plans.map((s) => s.schemeCode);
   dropSchemes(S.kind, from, (s) => movedCodes.includes(s.schemeCode));
@@ -1242,7 +1244,7 @@ function moveResidual() {
   const m = S.resMove;
   const amc = AMCS.find((a) => a.amc_code === m.amcCode);
   const category = ALL_CATEGORIES.find((c) => String(c.classcode) === m.classCode);
-  addToCategory(m.to, category.category, category.classcode, movedPlans(residualPlans(m), m, m.to));
+  addToCategory(m.to, category.category, category.classcode, movedPlans(residualPlans(m), m, m.to, category.classcode));
   S.resMove = null;
   toast(`Moved ${amc.amc_name} to ${SHORT_NAME[m.to]} · ${categoryLabel(category)}`);
 }
@@ -2195,16 +2197,6 @@ const PRODUCT_NAV = [[RISK_HORIZON_PATH, "fa-th", "Risk/Horizon"], [FIXED_BASKET
 const HORIZONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const yearsLabel = (y) => `${y} ${y === 1 ? "year" : "years"}`;
 
-// Equity share (look-through %) and riskometer level of each category.
-const CATEGORY_PROFILE = {
-  1: [100, "Very High"], 2: [100, "Very High"], 3: [100, "Very High"], 4: [100, "Very High"], 5: [100, "Very High"], 6: [100, "Very High"],
-  7: [100, "Very High"], 8: [100, "Very High"], 9: [100, "Very High"], 32: [100, "Very High"], 33: [100, "Very High"], 34: [100, "Very High"],
-  10: [0, "Low to Moderate"], 11: [0, "Moderate"], 12: [0, "Moderate"], 13: [0, "Moderate"],
-  20: [75, "Very High"], 21: [50, "High"], 22: [50, "High"], 23: [0, "Low"], 24: [35, "Moderately High"],
-  40: [0, "High"], 41: [0, "Very High"],
-};
-const riskRank = (level) => PRODUCT_RISKS.findIndex(([l]) => l === level);
-
 // Where a slot's funds come from: the top-priority schemes of its category.
 const SOURCES = [["both", "Satisfactory + Underwatch"], ["core", "Satisfactory only"], ["satellite", "Underwatch only"]];
 const rankedSchemes = (classCode, source) => ["core", "satellite"].filter((k) => source === "both" || source === k)
@@ -2251,29 +2243,16 @@ STORE.matrix = Object.fromEntries([
 const riskColumns = () => [...STORE.riskTypes].sort((a, b) => a.from - b.from);
 const shortCategory = (classCode) => categoryLabelOf(classCode).replace(/ Fund$/, "");
 
-// Look-through equity % (slots share the strategy evenly) and the riskiest category of a strategy.
-function strategyRisk(slots) {
-  const valid = slots.filter((s) => s.classCode);
-  const equity = valid.length ? Math.round(valid.reduce((sum, s) => sum + CATEGORY_PROFILE[s.classCode][0], 0) / valid.length) : 0;
-  const riskiest = valid.map((s) => CATEGORY_PROFILE[s.classCode][1]).sort((a, b) => riskRank(b) - riskRank(a))[0];
-  return { equity, riskiest };
-}
-const aboveLimit = (cell, type) => {
-  const { riskiest } = strategyRisk(cell.slots);
-  return Boolean(riskiest) && riskRank(riskiest) > riskRank(type.maxRisk);
-};
-
 function renderRiskHorizon() {
   const columns = riskColumns();
-  const flagged = HORIZONS.reduce((n, y) => n + columns.filter((t) => STORE.matrix[y]?.[t.code] && aboveLimit(STORE.matrix[y][t.code], t)).length, 0);
-  let html = pageHeader("fa-th", "Risk/Horizon", flagged ? `<span class="cp-needed"><i class="fas fa-exclamation-triangle me-1"></i>${flagged} cells hold categories above the profile's limit</span>` : "");
+  let html = pageHeader("fa-th", "Risk/Horizon", "");
   html += `<p class="text-muted small mb-3">Set the strategy for each investment horizon and risk profile. Its funds are the top-priority schemes of each category in Satisfactory and Underwatch. Click a cell to change it.</p>`;
   const head = columns.map((t) => `<th>${esc(t.code)}<small>${esc(t.name)}</small></th>`).join("");
   const rows = HORIZONS.map((y) => `<tr><td class="text-nowrap">${yearsLabel(y)}</td>${columns.map((t) => {
     const cell = STORE.matrix[y]?.[t.code];
     const on = S.cell && S.cell.years === y && S.cell.code === t.code;
     const inner = cell
-      ? `${esc(cell.label)}${aboveLimit(cell, t) ? ` <i class="fas fa-exclamation-triangle text-danger" title="Above ${esc(t.code)}'s limit (${esc(t.maxRisk)})"></i>` : ""}
+      ? `${esc(cell.label)}
         <small>${cell.slots.reduce((n, s) => n + s.funds, 0)} funds</small>`
       : `Not set<small>Set a strategy</small>`;
     return `<td><button type="button" class="rh-cell ${cell ? "" : "empty"} ${on ? "on" : ""}" ${cell ? `style="${labelStyle(cell.label)}"` : ""}
@@ -2308,8 +2287,6 @@ function riskHorizonDialog() {
   const f = S.cell;
   const type = STORE.riskTypes.find((t) => t.code === f.code);
   const error = cellError(f);
-  const { equity, riskiest } = strategyRisk(f.slots);
-  const above = riskiest && riskRank(riskiest) > riskRank(type.maxRisk);
   const categoryOptions = (value) => Object.entries(CATEGORIES).map(([asset, cats]) => `<optgroup label="${asset}">${cats.map((c) =>
     `<option value="${c.classcode}" ${String(c.classcode) === String(value) ? "selected" : ""}>${esc(categoryLabel(c))}</option>`).join("")}</optgroup>`).join("");
 
@@ -2345,12 +2322,6 @@ function riskHorizonDialog() {
         <button type="button" class="btn btn-sm btn-outline-primary" data-action="rh-slot-add"><i class="fas fa-plus me-1"></i>Add slot</button>
       </div>
       <div class="col-lg-5">
-        <div class="cp-field-label">Look-through equity</div>
-        <span class="cp-range my-2"><span style="left:0; width:${Math.min(equity, 100)}%"></span></span>
-        <p class="small mb-1">Equity about <strong>${equity}%</strong> · other ${100 - equity}%</p>
-        <p class="small mb-3">Riskiest category: <strong>${riskiest ? esc(riskiest) : "–"}</strong>
-          ${above ? `<span class="cp-needed text-danger ms-1">Above ${esc(f.code)}'s limit (${esc(type.maxRisk)})</span>` : ""}</p>
-        <hr />
         <div class="cp-field-label">Funds</div>
         ${fundRows || `<p class="text-muted small mb-0">Choose a category to see its funds.</p>`}
       </div></div>
@@ -2648,8 +2619,8 @@ function setSelectedAmcs(codes) {
   S.emptyAmcNames = [];
 }
 
-// A move starts without a priority; the team sets one by hand or skips it.
-const NO_PRIORITY = { prio: "skip", prioPlan: "", prioSlot: "" };
+// A move starts without a priority; the team sets one on a plan (it takes the last priority) or skips it.
+const NO_PRIORITY = { prio: "skip", prioPlan: "" };
 const SETTING_NAMES = { tax: "tax rule", horizon: "ideal investment horizon", returns: "avg. category returns" };
 function applyCategorySetting(categories, el, label) {
   const { field } = el.dataset;
